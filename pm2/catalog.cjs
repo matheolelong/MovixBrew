@@ -11,7 +11,7 @@ function identify(p){
 function collect(detail){
  const clean=s=>(s||'').replace(/\s+/g,' ').trim();
  const img=el=>{
-   const url=el && (el.currentSrc||el.src);
+   const url=el && (el.dataset?.src||el.currentSrc||el.src);
    return url && /^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?url:'';
  };
  if(detail){
@@ -30,7 +30,7 @@ function collect(detail){
   if(a.tagName==='H2'){group=clean(a.innerText)||group;continue}
   if(a.origin!==location.origin||!/^\/(movie|tv)\/\d+$/.test(a.pathname)||seen.has(a.pathname))continue;
   const box=a.parentElement;
-  const image=box.querySelector('img')||a.querySelector('img')||box.parentElement?.querySelector('img');
+  const image=a.querySelector('img')||box.querySelector('img');
   const title=clean(box.querySelector('h3,h2')?.innerText||a.getAttribute('aria-label')||image?.alt||a.innerText);
   if(!title||/plus d.infos|voir la fiche/i.test(title))continue;
   const parts=box.innerText.split('\n').map(clean).filter(Boolean);
@@ -64,9 +64,9 @@ function create(chromium){
     const detail=identify(p)==='detail';
     await tab.waitForSelector(detail?'h1':'a[href^="/movie/"],a[href^="/tv/"]',{state:'attached',timeout:10000}).catch(()=>{});
     if(!detail&&p!=='/search'){
-     for(let i=0;i<4;i++){await tab.mouse.wheel(0,820);await tab.waitForTimeout(380)}
+     for(let i=0;i<4;i++){await tab.evaluate(()=>window.scrollBy(0,820));await tab.waitForTimeout(145)}
     }
-    await tab.waitForTimeout(p==='/search'?1150:550);
+    await tab.waitForTimeout(p==='/search'?1150:detail?450:240);
     const data=await tab.evaluate(collect,detail);
     if(detail?data.title:data.length){
      if(cache.size>=80)cache.delete(cache.keys().next().value);
@@ -78,6 +78,8 @@ function create(chromium){
      timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);
    }
  }
- return (p,q='')=>{const job=chain.then(()=>read(p,q));chain=job.catch(()=>{});return job};
+ return (p,q='')=>{const hit=cache.get(base+p+(p==='/search'?'?q='+encodeURIComponent(q):''));
+ if(hit&&hit.until>Date.now())return Promise.resolve(hit.data);
+ const job=chain.then(()=>read(p,q));chain=job.catch(()=>{});return job};
 }
 module.exports={valid,identify,collect,create,base};

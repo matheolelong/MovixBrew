@@ -15,9 +15,11 @@ const keys={13:'Enter',37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown
 function route(ip,method,path,prefix){
  if(typeof ip!=='string'||!prefix||!ip.startsWith(prefix)||!/^(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])$/.test(ip.slice(prefix.length)))return 403;
  if(method==='POST' && /^\/key\/(13|37|38|39|40|8|10009|415|19|10252|412|417)$/.test(path))return 'key';
+ if(method==='POST'&&path==='/control')return 'control';
  if(method==='POST'&&path==='/open')return 'open';
  if(method!=='GET'&&method!=='HEAD')return 405;
  if(path==='/')return 'tv.html';
+ if(path==='/cinema.js')return 'cinema.js';
  if(path==='/player.html')return 'player.html';
  if(/^\/image\/[a-zA-Z0-9_-]{1,100}\.(jpg|png|webp)$/.test(path))return 'image';
  if(path==='/catalog')return 'catalog';
@@ -87,6 +89,22 @@ async function command(k){
  }
  await page.keyboard.press(keys[k]);
 }
+const {control}=require('./controls.cjs');
+const pictures=new Map();
+async function picture(key){
+ if(pictures.has(key))return pictures.get(key);
+ const task=(async()=>{
+  const response=await fetch('https://image.tmdb.org/t/p/'+key,{redirect:'error',signal:AbortSignal.timeout(10000)});
+  const mime=(response.headers.get('content-type')||'').split(';')[0];
+  if(!response.ok||!['image/jpeg','image/webp','image/png'].includes(mime))throw Error('image');
+  const data=Buffer.from(await response.arrayBuffer());
+  if(data.length>800000)pictures.delete(key);
+  return {mime,data};
+ })();
+ if(pictures.size>=90)pictures.delete(pictures.keys().next().value);
+ pictures.set(key,task);
+ try{return await task}catch(err){pictures.delete(key);throw err}
+}
 const types={html:'text/html; charset=utf-8',js:'application/javascript',ts:'video/mp2t',m3u8:'application/vnd.apple.mpegurl'};
 http.createServer((req,res)=>{
  const path=req.url.split('?')[0],r=route(req.headers['x-movix-peer'],req.method,path,prefix);
@@ -100,10 +118,9 @@ http.createServer((req,res)=>{
  const params=new URL(req.url,'http://localhost').searchParams;
  if(r==='image'){
    const size=params.get('large')==='1'?'w780':'w342';
-   fetch('https://image.tmdb.org/t/p/'+size+'/'+path.slice(7),{redirect:'error',signal:AbortSignal.timeout(10000)}).then(async response=>{
-     const mime=response.headers.get('content-type')||'';
-     if(!response.ok||!['image/jpeg','image/webp','image/png'].includes(mime.split(';')[0]))return done(404);
-     res.setHeader('Content-Type',mime);done(200,Buffer.from(await response.arrayBuffer()));
+   picture(size+'/'+path.slice(7)).then(({mime,data})=>{
+     res.setHeader('Cache-Control','private, max-age=86400');
+     res.setHeader('Content-Type',mime);done(200,data);
    }).catch(()=>done(502));return;
  }
  if(r==='catalog'){
@@ -112,6 +129,15 @@ http.createServer((req,res)=>{
    res.setHeader('Content-Type','application/json; charset=utf-8');
    readCatalog(p,q).then(data=>done(200,JSON.stringify(data))).catch(err=>{console.warn('Catalogue',err.name);done(502,'{}')});
    return;
+ }
+ if(r==='control'){
+   if(req.headers['x-movix-key']!=='1')return done(403);
+   const op=params.get('op'),label=params.get('label')||'';
+   if(!['state','play','pause','select','toggle','next','prev','expand','restore','menu'].includes(op)||label.length>65)return done(400);
+   if(opening||starting||!page)return done(409);
+   last=Date.now();
+   res.setHeader('Content-Type','application/json; charset=utf-8');
+   control(page,op,label).then(data=>done(200,JSON.stringify(data))).catch(()=>done(409));return;
  }
  if(r==='open'){
    if(req.headers['x-movix-key']!=='1')return done(403);
@@ -142,6 +168,7 @@ http.createServer((req,res)=>{
  res.setHeader('Content-Length',data.length);done(200,data)
  })
 }).listen(port,'127.0.0.1',()=>console.log('Movix ready on loopback',port));
+readCatalog('/').catch(()=>console.warn('Préchauffage indisponible'));
 setInterval(async()=>{
  if(!starting&&Date.now()-last>90000){
  if(encoder)encoder.kill();

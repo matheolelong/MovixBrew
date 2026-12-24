@@ -95,3 +95,32 @@ function playbackTests(html){
  return count;
 }
 console.log(playbackTests(html),'playback checks OK');
+
+function cinemaTests(){
+ const mod={};Function('module',fs.readFileSync('controls.cjs','utf8'))(mod);
+ let count=0;function check(x){if(!x)throw Error('cinema '+count);count++}
+ const {choices,videoState}=mod.exports;
+ let clicked='';
+ const nodes=['Vidzy','Vidzy','VOSTFR','Lecteur 2','VIP','Télécharger','Frembed','Lecture','Source premium'].map(innerText=>({innerText,getClientRects:()=>innerText==='Frembed'?[]:[1],click:()=>clicked=innerText}));
+ const choose=Function('document','getComputedStyle','return '+choices.toString())({querySelectorAll:()=>nodes},()=>({}));
+ check(choose().join('|')==='Vidzy|VOSTFR|Lecteur 2|Lecture');
+ check(!choose('VIP'));check(!choose('Frembed'));check(choose('Lecture')&&clicked==='Lecture');
+ const v={getBoundingClientRect:()=>({width:800,height:450,top:0,bottom:450}),currentTime:5,duration:17,readyState:2,paused:false,pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}};
+ const state=Function('document','getComputedStyle','innerHeight','return '+videoState.toString())({querySelectorAll:()=>[v]},()=>({}),720);
+ check(state('prev').time===0);check(state('next').time===10);check(state('next').time===17);
+ check(state('pause').paused);check(!state('play').paused);check(state('toggle').paused);
+ let timer,send=[],data={list:['Vidzy','Mov']},now=100;
+ const els={};
+ const doc={getElementById:k=>els[k]||(els[k]={style:{},appendChild(){}}),createElement:()=>({click(){this.onclick({stopPropagation(){}})}})};
+ class X{open(m,path){this.path=path}setRequestHeader(){}send(){send.push(this.path);this.status=200;this.responseText=JSON.stringify(data);this.onload()}}
+ const win={};
+ Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
+ function key(keyCode){return win.cinemaKey({keyCode,preventDefault(){}})}
+ timer();check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
+ key(39);key(13);check(send.at(-1).endsWith('label=Mov'));
+ data.video={full:false};timer();check(send.at(-1).includes('op=expand'));
+ data.video.full=true;timer();now+=4000;timer();check(els.panel.style.display==='none');
+ key(39);check(send.some(s=>s.includes('op=next')));key(38);check(els.panel.style.display==='block');
+ check(!key(10009));return count;
+}
+console.log(cinemaTests(),'cinema checks OK');

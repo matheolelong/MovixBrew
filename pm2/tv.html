@@ -18,6 +18,30 @@ button.sel,input.sel{background:white;color:#10121b;box-shadow:0 0 0 .22vw #fff}
 input{width:53vw;border-radius:.45vw;background:#292c38;padding:1vw;margin:1vw 1vw 1vw 0}
 #detail{height:48vh;max-width:80vw}#detail p{-webkit-line-clamp:4}.grid{display:flex;flex-wrap:wrap}.grid .btn{width:21.5vw;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:1.2vw}
 footer{position:fixed;bottom:2.1vh;left:4.5vw;color:#aaaebb;font-size:1.01vw}
+
+body{background:#080d14;font-family:"Segoe UI",Arial,sans-serif}
+header{height:12vh;background:linear-gradient(#080d14,transparent)}
+header button{font-size:1.24vw;padding:.8vw .92vw}
+header .here{border:0;background:#26313b}
+b.logo{letter-spacing:-.16vw;font-size:2.6vw}b.logo i,.tag{color:#65eed3}
+#art{width:72%;height:88vh;background-position:center 31%}
+#art:before{background:linear-gradient(90deg,#080d14,rgba(8,13,20,.78) 22%,transparent 86%),linear-gradient(0deg,#080d14 8%,transparent 77%)}
+main{padding-top:15vh}#hero{height:35vh;overflow:hidden}
+.tag{font-size:1.15vw;letter-spacing:.24vw}
+h1{font-size:4.25vw;max-height:8.7vw;margin:1.8vh 0}
+small{font-size:1.36vw;font-weight:bold;white-space:pre}
+p{font-size:1.4vw;max-width:45vw;color:#d4dce4}#hero p{-webkit-line-clamp:2}
+h2{font-size:1.65vw;margin-bottom:1vh}h2 span,footer{font-size:1.18vw}
+.tile{width:14vw;margin-right:1.25vw}
+.poster{height:18.1vw;background:linear-gradient(145deg,#214153,#101c2a 78%)}
+.tile:nth-child(even) .poster{background:linear-gradient(145deg,#49334f,#19182c)}
+.poster strong{font-size:1.55vw;letter-spacing:-.05vw;overflow-wrap:break-word}
+.tile label{font-size:1.22vw}
+.sel .poster{box-shadow:0 0 0 .28vw #65eed3}
+.tile.sel label{color:#65eed3}
+.btn{background:#22303f}.primary{background:#65eed3;color:#081820}
+.btn.sel{box-shadow:0 0 0 .17vw #080d14,0 0 0 .35vw #65eed3}
+footer{bottom:1.5vh}
 </style></head>
 <body><div id="boot" style="position:fixed;top:15%;left:5%;z-index:10;background:#171b28;padding:24px;color:white;font:28px Arial">Movix Salon 0.4.1 · Démarrage…</div>
 <script>window.addEventListener('error',function(e){if(!e.message)return;var b=document.getElementById('boot');if(b){b.style.display='block';b.textContent='Movix · '+e.message+' (ligne '+e.lineno+')'}});</script><div id="art"></div><header id="nav"></header><main id="main"></main><footer id="hint"></footer>
@@ -53,27 +77,33 @@ function clear(){
 }
 function fetchData(p,q,cb){
  var id=version,key=p+'?'+q;
- if(cache[key]){cb(cache[key]);return}
+ var hit=cache[key]||(!q&&get('cache'+key,null));
+ if(hit&&Date.now()-hit.time<600000){cb(hit.data);return}
  var x=new XMLHttpRequest();x.open('GET','catalog?p='+encodeURIComponent(p)+'&q='+encodeURIComponent(q));x.timeout=55000;
  x.onerror=x.ontimeout=function(){if(id===version)cb(null)};
  x.onload=function(){if(id!==version)return;var data=null;
  try{if(x.status===200)data=JSON.parse(x.responseText)}catch(e){}
- if(data&&(!Array.isArray(data)||data.length))cache[key]=data;
+ if(data&&(!Array.isArray(data)||data.length)){cache[key]={data:data,time:Date.now()};if(!q&&Array.isArray(data))put('cache'+key,cache[key])}
  cb(data)};x.send()
 }
-function bg(url){art.style.backgroundImage=url&&/^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?'url("'+poster(url)+'?large=1'+'")':'none'}
+var artId=0;
+function bg(url){
+ var seq=++artId,stamp=version;
+ function swap(){if(seq!==artId||stamp!==version)return;art.style.backgroundImage=url&&/^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?'url("'+poster(url)+'?large=1'+'")':'none'}
+ if(typeof window!=='undefined')setTimeout(swap,140);else swap()
+}
 function info(box,m,d){
  box.innerHTML='';bg((d&&d.backdrop)||m.img);
  make(box,'div',m.path.indexOf('/tv/')===0?'Série':'Film','tag');
  make(box,'h1',m.title,m.title.length>24?'long':'');
  make(box,'small',[m.year,m.score?'★ '+m.score:'',d&&d.genres].filter(Boolean).join('     •     '));
- make(box,'p',(d&&d.desc)||m.desc||'Ouvre la fiche pour découvrir ce titre.')
+ make(box,'p',(d&&d.desc)||m.desc||'')
 }
 function poster(url){return url&&/^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?'image/'+url.split('/').pop():''}
 function remember(){put('state',{page:page,query:query,group:group,pos:pos,current:current,panel:panel})}
 function play(path,a){
  if(current){put('recent',[current].concat(get('recent',[]).filter(function(m){return m.path!==current.path})).slice(0,60))}
- remember();location.href='player.html?p='+encodeURIComponent(path)+'&a='+encodeURIComponent(a||'')
+ remember();location.href='player.html?p='+encodeURIComponent(path)+'&a='+encodeURIComponent(a||'')+((path.indexOf('/watch/movie/')===0||a&&a!=='trailer')?'&cinema=1&title='+encodeURIComponent(current?current.title:''):'')
 }
 function actions(arr){
  var grid=make(main,'div','','grid');
@@ -113,15 +143,15 @@ function shelf(){
  clear();var line=1;if(page===4){form();line++}
  var box=make(main,'div');box.id='hero';if(page===4){box.style.height='27vh';box.style.overflow='hidden'}
  var a=groups[group].list;pos=Math.max(0,Math.min(pos,a.length-1));
- var base=Math.max(0,Math.min(pos-3,a.length-7));
+ var base=Math.floor(pos/6)*6;
  var title=make(main,'h2',groups[group].name);
- make(title,'span',(group+1)+' / '+groups.length+'     •     '+(pos+1)+' sur '+a.length);
+ var counter=make(title,'span',(group+1)+' / '+groups.length+'     •     '+(pos+1)+' sur '+a.length);
  var rail=make(main,'div','','rail');
- a.slice(base,base+7).forEach(function(m,i){
+ a.slice(base,base+6).forEach(function(m,i){
  var b=button(rail,line,'',function(){current=m;ep=0;detail()},'tile');
  var p=make(b,'div','','poster');make(p,'strong',m.title);
  if(m.img){var img=make(p,'img');img.onerror=function(){this.style.display='none'};img.src=poster(m.img)}
- make(b,'label',m.title);b.preview=function(){pos=base+i;info(box,m,null)};
+ make(b,'label',m.title);b.preview=function(){pos=base+i;counter.textContent=(group+1)+" / "+groups.length+"     •     "+(pos+1)+" sur "+a.length;info(box,m,null)};
  });
  focus(line,pos-base);
  hint.textContent='← →  Titres　　 ↑ ↓  Rubriques　　 OK  Fiche　　 Retour  Menu';
@@ -163,7 +193,7 @@ document.addEventListener('keydown',function(e){
  if(k===13){if(!e.repeat&&selected)selected.click();return}
  var dx=k===37?-1:k===39?1:0,dy=k===38?-1:k===40?1:0;
  if(selected&&selected.preview){
- if(dx){pos+=dx;shelf();return}
+ if(dx){if(rows[r][c+dx])focus(r,c+dx);else if(groups[group].list[pos+dx]){pos+=dx;shelf()}return}
  if(group+dy>=0&&group+dy<groups.length){group+=dy;pos=0;shelf();return}
  }
  focus(r+dy,dy&&r+dy===0?page:c+dx)
