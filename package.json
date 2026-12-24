@@ -1,0 +1,11 @@
+{
+  "name":"movixbrew-tv",
+  "version":"0.1.0",
+  "private":true,
+  "packageType":"mods",
+  "appName":"Movix TV",
+  "websiteURL":"https://movix.show/",
+  "main":"index.js",
+  "evaluateScriptOnDocumentStart":false,
+  "keys":["MediaPlay","MediaPause","MediaPlayPause","MediaRewind","MediaFastForward"]
+}
