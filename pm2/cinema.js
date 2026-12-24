@@ -28,7 +28,49 @@
    b.onclick=function(e){e.stopPropagation();chooseItem(name)};opts.appendChild(b);buttons.push(b)
   })
  }
+ var stream=null,blocked='',serial=0,heartbeat=0;
+ function stopLocal(){
+  serial++;stream=null;started=false;waiting=false;
+  v.onerror=v.onplaying=v.onended=null;
+  if(h){h.destroy();h=null}
+  v.pause();v.removeAttribute('src');v.load()
+ }
+ function localState(){
+  media={time:v.currentTime||0,duration:isFinite(v.duration)?v.duration:0,paused:v.paused,ended:v.ended};
+  paint()
+ }
+ function directStart(src){
+  stopLocal();stream=src;var id=serial;
+  mode='direct';s.style.display='none';note.textContent='Mise en mémoire tampon…';
+  function reject(msg){
+   if(id!==serial)return;
+   blocked=src.path;stopLocal();menu=true;locked=false;ticks=11;
+   note.textContent=msg+' · Essai d’une autre source';paint()
+  }
+  function play(){
+   if(id!==serial)return;
+   try{var p=v.play();if(p&&p.catch)p.catch(function(e){
+    if(id!==serial)return;
+    if(e.name==='NotAllowedError'){waiting=true;statusText('OK pour lancer la lecture')}
+    else if(e.name!=='AbortError')reject('Lecture impossible')
+   })}catch(e){reject('Format incompatible')}
+  }
+  stream.play=play;
+  v.onplaying=function(){if(id!==serial)return;started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
+  v.onerror=function(){reject('Erreur vidéo '+(v.error?v.error.code:''))};
+  v.onended=function(){menu=true;locked=true;note.textContent='Lecture terminée';localState()};
+  setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},22000);
+  try{
+   if(src.hls&&window.Hls&&Hls.isSupported()){
+    h=new Hls({maxBufferLength:25,maxMaxBufferLength:45,enableWorker:false});
+    h.on(Hls.Events.ERROR,function(_,d){if(d.fatal)reject(d.details)});
+    h.on(Hls.Events.MANIFEST_PARSED,play);
+    h.loadSource(src.path);h.attachMedia(v)
+   }else{v.src=src.path;play()}
+  }catch(e){reject('Format incompatible')}
+ }
  function showMenu(){
+  if(stream){v.pause();menu=true;locked=true;index=0;note.textContent='Lecture en pause';localState();return}
   site=false;menu=true;locked=true;index=0;expanded=false;showAt=0;
   request('menu','',function(){});paint()
  }
@@ -37,6 +79,8 @@
  function chooseItem(name){
   if(name==='Relancer'){location.reload();return}
   ticks=0;nextTry=0;stalled=0;progress=-1;
+  if(stream&&name==='Reprendre'){menu=false;stream.play();return}
+  if(stream){stopLocal();media=null;blocked=''}
   if(name==='Reprendre'){
    showAt=0;locked=false;expanded=false;poll();return
   }
@@ -50,11 +94,13 @@
  }
  function poll(){
   if(site||busy||failed)return;
+  if(stream){if(++heartbeat%20===0)request('state','',function(){});if(started)localState();return}
   busy=true;
   request('state','',function(d){
    busy=false;if(site)return;if(!d){if(started)note.textContent='Connexion au lecteur interrompue.';return}
    labels=(d.list||[]).filter(function(n){return !/publicité|^lecture$|lancer la lecture/i.test(n)});media=d.video||null;
    if(!locked){
+    if(d.direct&&d.direct.path!==blocked){directStart(d.direct);return}
     ticks++;
     if(media&&media.paused&&showAt&&menu&&ticks>14){locked=true}
     if(media&&!media.paused&&!media.ended&&media.full){
@@ -76,7 +122,7 @@
     if(current&&!activeChoice&&attempted.indexOf(readerKey(current))<0)attempted.push(readerKey(current));
     var fresh=readers.filter(function(n){return attempted.indexOf(readerKey(n))<0});
     var groups=folders.filter(function(n){return attempted.indexOf('|'+n)<0&&attempted.indexOf(group+'|'+n)<0});
-    if(!media&&ticks<=10&&ticks%3===1){
+    if(!d.unavailable&&!d.direct&&!media&&ticks<=10&&ticks%3===1){
      request('advance','',function(){});
     }
     var loading=(d.pending||current)&&ticks<12;
@@ -104,12 +150,23 @@
      request('expand','',function(res){if(!res)expanded=false})
     }
    }
-   note.textContent=media&&media.ended?'Lecture terminée':locked?(labels.length?'Choisis un autre lecteur':'Aucune source disponible. Réessaie dans un instant.'):media?'Préparation de la vidéo…':'Recherche d’une source disponible…';
+   note.textContent=locked&&(blocked||d.unavailable)?'Flux direct indisponible. Choisis un autre lecteur.':media&&media.ended?'Lecture terminée':locked?(labels.length?'Choisis un autre lecteur':'Aucune source disponible. Réessaie dans un instant.'):media?'Préparation de la vidéo…':'Recherche d’une source disponible…';
    paint()
   })
  }
  window.cinemaKey=function(e){
   var k=e.keyCode;
+  if(stream){
+   if(k===8||k===27||k===10009){stopLocal();location.replace('./');e.preventDefault();return true}
+   if(waiting&&k===13){stream.play();e.preventDefault();return true}
+   if(!menu){
+    e.preventDefault();until=Date.now()+4000;
+    if(k===38||k===40)showMenu();
+    else if(k===37||k===412||k===39||k===417)v.currentTime=Math.max(0,Math.min(v.duration||Infinity,v.currentTime+((k===37||k===412)?-10:10)));
+    else if(!e.repeat&&(k===13||k===10252||k===415||k===19)){if(k===415||(k!==19&&v.paused))stream.play();else v.pause()}
+    localState();return true
+   }
+  }
   if(site){if(k===8||k===27||k===10009){e.preventDefault();showMenu();return true}return false}
   if(k===8||k===27||k===10009){if(menu){request('pause','',function(){});return false;}e.preventDefault();showMenu();return true}
   if(k===13&&(failed||waiting)){e.preventDefault();if(failed)location.reload();else playNow(attempt);return true}
@@ -123,6 +180,6 @@
   }
   return true
  };
- document.onclick=function(){if(failed)location.reload();else if(waiting)playNow(attempt);else if(!site&&!menu)showMenu()};
+ document.onclick=function(){if(stream&&waiting){stream.play();return}if(failed)location.reload();else if(waiting)playNow(attempt);else if(!site&&!menu)showMenu()};
  note.textContent='Préparation de la vidéo…';paint();setInterval(poll,1100);
 })();

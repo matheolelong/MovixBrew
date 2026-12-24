@@ -46,9 +46,10 @@ function isolateScreen(){
  style.textContent='html:has([data-screen]),html:has([data-screen]) *{cursor:none!important} html:has([data-screen]) body *:not([data-screen]):not(:has([data-screen])){visibility:hidden!important} [data-screen]{visibility:visible!important;cursor:none!important}';
  document.head.appendChild(style);
 }
-async function control(page,action,label){
+async function control(page,action,label,relay){
  if(!page||page.isClosed())throw Error('closed');
  if(action==='select'){
+  if(relay&&!/^(sources?|lecteurs?)\b/i.test(label))relay.reset();
   // Restore web controls when switching after a stalled fullscreen stream.
   if(await page.evaluate(()=>!!document.querySelector('[data-screen]')))await control(page,'menu');
   if(!label||!await page.evaluate(choices,label))throw Error('stale');
@@ -105,6 +106,10 @@ async function control(page,action,label){
    const video=await frame.evaluate(videoState,action);
    if(video&&!video.pending&&action==='expand')await frame.evaluate(isolateScreen);
    if(video?.pending){pending=true;continue}
+   if(video&&relay&&action==='state'){
+    const direct=await relay.source(frame);
+    return {list,direct,unavailable:!direct};
+   }
    if(video&&frame.parentFrame()){
     for(let child=frame;child.parentFrame();child=child.parentFrame()){
      const host=await child.frameElement();

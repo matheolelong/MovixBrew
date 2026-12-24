@@ -25,37 +25,45 @@ async function run(){
   let failures=0;
   for(const id of ['45745','10378']){
    const page=await browser.newPage({serviceWorkers:'block'});
-   const began=Date.now();let previous='',baseline=null,ok=false,segments=0;
+   const began=Date.now();let baseline=null,ok=false,media=false,capture=false;
    try{
-    await page.route('**/*',async route=>{
+    await page.route('**/*',route=>{
      const req=route.request(),u=new URL(req.url());
-     if(u.origin!==origin)return route.abort();
-     const path=u.pathname+u.search;
-     const response=await page.request.fetch(local+path,{method:req.method(),headers:{'X-Movix-Peer':addr,'Origin':origin,'X-Movix-Key':req.headers()['x-movix-key']||''},maxRedirects:0});
-     if(u.pathname==='/control'&&response.ok()){
-      const op=u.searchParams.get('op'),d=await response.json();
-      const log=JSON.stringify([op,u.searchParams.get('label'),d.list,d.clicked,d.stage,d.pending,!!d.video,d.video?.full]);
-      if(log!==previous)console.log(id,Math.round((Date.now()-began)/1000)+'s',log);
-      previous=log;
-      if(op==='state'){
-       const v=d.video;
-       if(!v||!v.full||!v.clean||v.paused||v.ended||!(v.duration>60))baseline=null;
-       else{
-        const client=await page.evaluate(()=>({time:document.querySelector('video').currentTime,visible:getComputedStyle(document.getElementById('panel')).display==='none'}));
-        if(client.visible){
-         baseline=baseline||[v.time,client.time,segments];
-         if(v.time-baseline[0]>=5&&client.time-baseline[1]>=5&&segments-baseline[2]>=3)ok=true;
-        }else baseline=null;
-       }
-      }
-     }
-     if(u.pathname.endsWith('.ts')&&response.ok())segments++;
-     await route.fulfill({response});await response.dispose();
+     if(u.origin!==local)return route.abort();
+     if(u.pathname==='/live.m3u8'||/^\/s[0-9]+\.ts$/.test(u.pathname))capture=true;
+     return route.continue({headers:{...req.headers(),origin,'x-movix-peer':addr}});
     });
-    await page.goto(origin+'/player.html?cinema=1&p=%2Fwatch%2Fmovie%2F'+id);
-    for(let i=0;i<120&&!ok;i++)await sleep(1000);
-    if(!ok){failures++;console.error(id,'FAIL',await page.locator('#note').innerText(),await page.locator('#s').innerText())}
-    else console.log(id,Math.round((Date.now()-began)/1000)+'s','PASS: source and HLS advancing in fullscreen');
+    page.on('response',async r=>{
+     const u=new URL(r.url());
+     if(u.pathname.startsWith('/media/')){
+      if(r.ok()&&!/mpegurl/.test(r.headers()['content-type']||''))media=true;
+      if(!r.ok())console.warn(id,'media HTTP',r.status());
+     }
+     if(u.pathname==='/control'&&r.ok()){
+      const d=await r.json().catch(()=>null);
+      if(d?.direct||d?.unavailable||u.searchParams.get('op')==='select')
+       console.log(id,Math.round((Date.now()-began)/1000)+'s',u.searchParams.get('label'),d?.direct?(d.direct.hls?'HLS':'file'):d?.unavailable?'no direct URL':'select')
+     }
+    });
+    await page.goto(local+'/player.html?cinema=1&p=%2Fwatch%2Fmovie%2F'+id);
+    for(let i=0;i<120&&!ok;i++){
+     await sleep(1000);
+     const state=await page.evaluate(()=>{
+      const v=document.querySelector('video');
+      return {time:v.currentTime,playing:v.videoWidth>0&&v.duration>60&&!v.paused&&getComputedStyle(document.getElementById('panel')).display==='none'};
+     });
+     if(!media||!state.playing)baseline=null;
+     else if(baseline===null)baseline=state.time;
+     else if(state.time-baseline>=5){
+      await page.keyboard.press('Enter');await sleep(350);
+      const paused=await page.evaluate(()=>document.querySelector('video').paused);
+      await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');await sleep(3500);
+      ok=paused&&!capture&&await page.evaluate(t=>{const v=document.querySelector('video');return !v.paused&&v.readyState>=2&&v.currentTime>t+9},state.time);
+      break;
+     }
+    }
+    if(!ok){failures++;console.error(id,'FAIL',{media,capture},await page.locator('#note').innerText(),await page.locator('#s').innerText())}
+    else console.log(id,'PASS direct playback, pause and seek');
    }finally{await page.close()}
   }
   if(failures)throw Error(failures+' real playback tests failed');

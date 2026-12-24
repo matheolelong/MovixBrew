@@ -171,3 +171,26 @@ function cinemaTests(){
  return count;
 }
 console.log(cinemaTests(),'cinema checks OK');
+
+function directTests(){
+ const mod={};Function('module','require',fs.readFileSync('relay.cjs','utf8'))(mod,()=>({}));
+ const {rewrite,publicIP}=mod.exports;
+ let n=0;function check(x){if(!x)throw Error('direct '+n);n++}
+ for(const ip of ['0.0.0.0','127.0.0.1','10.1.1.1','192.168.1.1','172.16.0.1','100.64.0.1','169.254.169.254','224.0.0.1'])check(!publicIP(ip));
+ check(publicIP('8.8.8.8'));
+ const files=[];
+ const list=rewrite('#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\nseg.ts\n',x=>'file'+files.push(x));
+ check(files.join(',')==='init.mp4,seg.ts');check(list.includes('URI="file1"'));check(list.includes('file2'));
+ for(const input of ['error','#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"']){
+  let failed=false;try{rewrite(input,()=>{})}catch{failed=true}check(failed)
+ }
+ let timer;const win={},els={},doc={getElementById:k=>els[k]||(els[k]={style:{},appendChild(){}}),createElement:()=>({})};
+ const v={currentTime:3,duration:3600,paused:true,load(){},removeAttribute(){},pause(){this.paused=true},play(){this.paused=false;this.onplaying()}};
+ class X{open(){}setRequestHeader(){}send(){this.status=200;this.responseText=JSON.stringify({direct:{path:'media/example.bin',hls:false}});this.onload()}}
+ Function('document','window','location','XMLHttpRequest','setInterval','setTimeout','started','failed','waiting','v','h','mode','s',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1'},X,f=>timer=f,()=>{},false,false,false,v,null,'',{style:{}});
+ timer();check(v.src==='media/example.bin');check(els.panel.style.display==='none');
+ const key=keyCode=>win.cinemaKey({keyCode,preventDefault(){}});
+ key(13);check(v.paused);key(39);check(v.currentTime===13);key(37);check(v.currentTime===3);key(13);check(!v.paused);
+ return n;
+}
+console.log(directTests(),'direct checks OK');

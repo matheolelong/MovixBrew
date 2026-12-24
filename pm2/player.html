@@ -80,7 +80,7 @@ function check(){
  var x=new XMLHttpRequest();x.open('GET','ready');x.timeout=10000;
  x.onload=function(){
   if(x.status!==200){fail('Serveur HTTP '+x.status);return}
-  if(x.responseText==='yes')playlist();
+  if(x.responseText==='yes'){if(/[?&]cinema=1(?:&|$)/.test(location.search)){s.style.display='none';return}playlist()}
   else if(x.responseText==='wait'){statusText('Préparation du lecteur…');setTimeout(check,1500)}
   else fail(x.responseText.slice(0,120));
  };

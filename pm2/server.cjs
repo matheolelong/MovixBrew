@@ -23,12 +23,13 @@ function route(ip,method,path,prefix){
  if(path==='/player.html')return 'player.html';
  if(/^\/image\/[a-zA-Z0-9_-]{1,100}\.(jpg|png|webp)$/.test(path))return 'image';
  if(path==='/catalog')return 'catalog';
+ if(/^\/media\/[a-f0-9-]{36}\.(bin|m3u8)$/.test(path))return 'media';
  if(path==='/ready')return 'ready';
  if(path==='/hls.js')return 'node_modules/hls.js/dist/hls.min.js';
  if(/^\/(live\.m3u8|s\d+\.ts)$/.test(path))return dir+path.slice(1);
  return 404;
 }
-let browser,page,encoder,starting,last=0,queue=Promise.resolve(),failure='';
+let browser,page,relay,directMode=false,encoder,starting,last=0,queue=Promise.resolve(),failure='';
 async function captureArea(){
  const session=await page.context().newCDPSession(page);
  try{
@@ -72,6 +73,7 @@ async function start(){
   },true);
  });
  page=await context.newPage();
+ if(directMode)relay=require('./relay.cjs').create(page);
  context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
  page.on('pageerror',err=>console.warn('Page',err.name,String(err.message).replace(/https?:\/\/[^ ]+/g,'[url]').slice(0,140)));
  await page.goto(catalog.base+target,{waitUntil:'domcontentloaded',timeout:45000});
@@ -83,10 +85,10 @@ async function start(){
  if(target.startsWith('/tv/')&&!intent)await page.getByRole('heading',{name:'Épisodes',exact:true}).first().scrollIntoViewIfNeeded({timeout:4000}).catch(()=>{});
  }
  await page.bringToFront();
- if(!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode(await captureArea())}
+ if(!directMode&&!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode(await captureArea())}
 }
 function wake(){
- if(!starting && (!page||page.isClosed()||!encoder)){
+ if(!starting && (!page||page.isClosed()||(!directMode&&!encoder))){
  starting=start().catch(async err=>{failure='Erreur de chargement : '+err.name;console.error(failure,String(err.message).split('\n')[0]);if(browser)await browser.close().catch(()=>{})}).finally(()=>{starting=null});
  }
 }
@@ -143,6 +145,15 @@ http.createServer((req,res)=>{
    readCatalog(p,q).then(data=>done(200,JSON.stringify(data))).catch(err=>{console.warn('Catalogue',err.name);done(502,'{}')});
    return;
  }
+ if(r==='media'){
+  if(!relay)return done(404);
+  last=Date.now();
+  relay.serve(req,res,path.slice(7)).catch(e=>{
+   if(res.destroyed)return;
+   console.warn('Direct',/^upstream HTTP|^unsupported/.test(e.message)?e.message:e.code||'unavailable');
+   if(res.headersSent)res.destroy();else done(502);
+  });return;
+ }
  if(r==='control'){
    if(req.headers['x-movix-key']!=='1')return done(403);
    const op=params.get('op'),label=params.get('label')||'';
@@ -151,7 +162,7 @@ http.createServer((req,res)=>{
    if(op==='advance'&&!target.startsWith('/watch/movie/')&&!/^\d+\. /.test(intent))return done(400);
    last=Date.now();
    res.setHeader('Content-Type','application/json; charset=utf-8');
-   control(page,op,label).then(data=>done(200,JSON.stringify(data))).catch(()=>done(409));return;
+   control(page,op,label,relay).then(data=>done(200,JSON.stringify(data))).catch(()=>done(409));return;
  }
  if(r==='open'){
    if(req.headers['x-movix-key']!=='1')return done(403);
@@ -162,16 +173,18 @@ http.createServer((req,res)=>{
    (async()=>{
     if(encoder){const proc=encoder;await new Promise(resolve=>{proc.once('close',resolve);proc.kill('SIGTERM')})}
     if(browser)await browser.close();
-    target=p;intent=a;failure='';page=null;browser=null;
+    directMode=params.get('cinema')==='1'&&(p.startsWith('/watch/movie/')||/^\d+\. /.test(a));
+    relay=null;target=p;intent=a;failure='';page=null;browser=null;
     wake();done(200,'ok');
    })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
    return;
  }
  if(r==='key' && req.headers['x-movix-key']!=='1')return done(403);
  last=Date.now();
+ if(directMode&&typeof r==='string'&&r.startsWith(dir)&&/\.(m3u8|ts)$/.test(r))return done(404);
  if(req.method==='GET' && r==='ready'&&!failure&&!opening)wake();
  if(r==='tv.html'&&!starting)failure='';
- if(r==='ready')return done(200,failure||(!starting&&encoder&&fs.existsSync(dir+'live.m3u8')?'yes':'wait'));
+ if(r==='ready')return done(200,failure||(!starting&&(directMode?!!relay:encoder&&fs.existsSync(dir+'live.m3u8'))?'yes':'wait'));
  if(r==='key'){
  const k=Number(path.slice(5));
  queue=queue.then(()=>command(k)).catch(e=>console.warn(e.name));return done(204);
@@ -185,6 +198,7 @@ http.createServer((req,res)=>{
 readCatalog('/').catch(()=>console.warn('Préchauffage indisponible'));
 setInterval(async()=>{
  if(!starting&&Date.now()-last>90000){
+ relay=null;
  if(encoder)encoder.kill();
  if(browser)await browser.close().catch(()=>{});
  for(const name of fs.readdirSync(dir))if(/^(live\.m3u8|s\d+\.ts)(\.tmp)?$/.test(name))fs.rmSync(dir+name,{force:true});
