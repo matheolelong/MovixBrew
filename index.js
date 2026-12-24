@@ -2,6 +2,81 @@
   "use strict";
   if (window.top !== window || location.hostname !== "movix.show" || window.movixBrewActive) return;
   window.movixBrewActive = true;
+  // Filter the main document only. Never inspect third-party player frames.
+  var adHosts = ("doubleclick.net googlesyndication.com googleadservices.com " +
+    "adservice.google.com googletagservices.com adsterra.com popads.net popcash.net " +
+    "propellerads.com onclkds.com onclicka.com exoclick.com exosrv.com " +
+    "trafficjunky.net adform.net taboola.com outbrain.com mgid.com " +
+    "adnxs.com adsrvr.org criteo.com criteo.net hilltopads.net clickadu.com " +
+    "monetag.com popunder.net").split(" ");
+  var slots = "ins.adsbygoogle,[data-ad-slot],[data-ad-client],.ad-banner,.ad-container," +
+    ".ad-wrapper,.advertisement,.pub-banner,[id^='google_ads_iframe'],[id^='div-gpt-ad']";
+  function parse(value) {
+    try { return new URL(value,location.href); } catch (ignore) { return null; }
+  }
+  function blocked(value) {
+    if (!value) return false;
+    var url = parse(value);
+    if (!url) return false;
+    var host = url.hostname.toLowerCase().replace(/\.$/,"");
+    while (host) {
+      if (adHosts.indexOf(host) >= 0) return true;
+      if (host.indexOf(".") < 0) break;
+      host = host.slice(host.indexOf(".")+1);
+    }
+    return false;
+  }
+  function internal(value) {
+    var url = value && parse(value);
+    return url && url.origin === location.origin && url.protocol === "https:";
+  }
+  var originalOpen = window.open;
+  window.open = function (url) {
+    if (!internal(url)) return null;
+    return originalOpen.apply(window,arguments);
+  };
+  window.addEventListener("click",function(e){
+    var a = e.target;
+    while (a && a.tagName !== "A") a = a.parentNode;
+    if (!a || !a.href) return;
+    if (blocked(a.href) || (a.target && !/^_(self|parent|top)$/i.test(a.target) && !internal(a.href))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
+  if (window.fetch) {
+    var originalFetch = window.fetch;
+    window.fetch = function(input) {
+      if (blocked(input && input.url || input)) return Promise.reject(new TypeError("MovixBrew: ad blocked"));
+      return originalFetch.apply(window,arguments);
+    };
+  }
+  if (window.XMLHttpRequest) {
+    var xhr = window.XMLHttpRequest.prototype, originalXHR = xhr.open;
+    xhr.open = function(method,url) {
+      if (blocked(url)) arguments[1] = "data:text/plain,";
+      return originalXHR.apply(this,arguments);
+    };
+  }
+  function filterResource(el) {
+    if (el.parentNode && /^(SCRIPT|IFRAME|IMG|SOURCE|VIDEO|EMBED)$/.test(el.tagName) &&
+        blocked(el.getAttribute("src"))) el.parentNode.removeChild(el);
+  }
+  function scan(node) {
+    if (node.nodeType !== 1) return;
+    filterResource(node);
+    var nodes = node.querySelectorAll("script[src],iframe[src],img[src],source[src],video[src],embed[src]");
+    for (var j=0;j<nodes.length;j++) filterResource(nodes[j]);
+  }
+  if (window.MutationObserver) {
+    new window.MutationObserver(function(records){
+      records.forEach(function(record){
+        if (record.type === "attributes") filterResource(record.target);
+        else for(var j=0;j<record.addedNodes.length;j++) scan(record.addedNodes[j]);
+      });
+    }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:["src"]});
+    if (document.documentElement) scan(document.documentElement);
+  }
   var active, edit = false, previous = location.href, depth = 0;
   var selector = "a[href],button,input,textarea,select,video,[role=button],[role=link],[tabindex],[onclick]";
   function mark(el) {
@@ -66,12 +141,12 @@
   }
   function start() {
     var css=document.createElement("style");
-    css.textContent="[data-mv-focus]{outline:5px solid #ffbc45!important;outline-offset:-4px!important;box-shadow:0 0 0 3px #151525!important}";
+    css.textContent=slots+"{display:none!important;pointer-events:none!important}"+ "[data-mv-focus]{outline:5px solid #ffbc45!important;outline-offset:-4px!important;box-shadow:0 0 0 3px #151525!important}";
     document.head.appendChild(css);
     window.addEventListener("keydown",key,true);
     move(40);
     setTimeout(function(){if(!active || !document.contains(active)) move(40);},1800);
   }
-  if (document.readyState==="loading") document.addEventListener("DOMContentLoaded",start);
+  if (document.readyState==="loading" || !document.head) document.addEventListener("DOMContentLoaded",start);
   else start();
 }());

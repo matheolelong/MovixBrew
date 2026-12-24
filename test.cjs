@@ -7,8 +7,8 @@ const buttons = [[0,0],[100,0],[100,100]].map(([left,top],i)=>({
   getAttribute(){},setAttribute(){selected=i},removeAttribute(){},click(){clicked=i}
 }));
 const video={paused:true,currentTime:5,duration:20,play(){this.paused=false},pause(){this.paused=true}};
-const context={innerWidth:1920,innerHeight:1080,getComputedStyle:()=>({}),setTimeout(){},
- location:new URL("https://movix.show/"),addEventListener:(type,fn)=>{if(type==="keydown") handler=fn},
+let click,observe; function Xhr(){} Xhr.prototype.open=function(m,url){this.url=url}; const context={URL,open:url=>url,XMLHttpRequest:Xhr,fetch:url=>Promise.resolve(url),MutationObserver:class{constructor(fn){observe=fn}observe(){}},innerWidth:1920,innerHeight:1080,getComputedStyle:()=>({}),setTimeout(){},
+ location:new URL("https://movix.show/"),addEventListener:(type,fn)=>{if(type==="keydown") handler=fn;if(type==="click")click=fn},
  document:{head:{appendChild(){}},createElement:()=>({}),contains:x=>buttons.includes(x),
  querySelector:s=>s==="video"?video:null,querySelectorAll:()=>buttons}};
 context.window=context.top=context;
@@ -21,4 +21,31 @@ press(10252);assert.equal(video.paused,false);
 press(19);assert.equal(video.paused,true);
 press(417);assert.equal(video.currentTime,15);
 press(412);assert.equal(video.currentTime,5);
-console.log("10 assertions OK");
+
+
+assert.equal(context.open("https://ads.example/"),null);
+assert.equal(context.open("/search"),"/search");
+assert.equal(context.open("https://movix.show.example"),null);
+function cancelled(href,target){
+ let stopped=false;
+ click({target:{tagName:"A",target,href},preventDefault(){stopped=true},stopImmediatePropagation(){}});
+ return stopped;
+}
+assert.ok(cancelled("https://ad.doubleclick.net/banner",""));
+assert.ok(cancelled("https://outside.example","_blank"));
+assert.ok(!cancelled("/film","_blank"));
+assert.ok(!cancelled("https://example.com","_self"));
+const req=new Xhr();
+req.open("GET","//ad.doubleclick.net/a");assert.equal(req.url,"data:text/plain,");
+req.open("GET","/api/search");assert.equal(req.url,"/api/search");
+let removed=0;
+const frame={tagName:"IFRAME",nodeType:1,parentNode:{removeChild(){removed++}},querySelectorAll:()=>[],getAttribute:()=>"https://player.example/film"};
+observe([{type:"childList",addedNodes:[frame]}]);assert.equal(removed,0);
+frame.getAttribute=()=>"https://popads.net/banner";
+observe([{type:"attributes",target:frame}]);assert.equal(removed,1);
+(async()=>{
+ await assert.rejects(context.fetch({url:"https://ADS.doubleclick.net/a"}),/blocked/);
+ assert.equal(await context.fetch("/api/catalogue"),"/api/catalogue");
+ assert.equal(await context.fetch("https://notdoubleclick.net/video"),"https://notdoubleclick.net/video");
+ console.log("24 assertions OK");
+})().catch(err=>{console.error(err);process.exitCode=1});
