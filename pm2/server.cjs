@@ -133,8 +133,9 @@ http.createServer((req,res)=>{
  if(r==='control'){
    if(req.headers['x-movix-key']!=='1')return done(403);
    const op=params.get('op'),label=params.get('label')||'';
-   if(!['state','play','pause','select','toggle','next','prev','expand','restore','menu'].includes(op)||label.length>65)return done(400);
+   if(!['state','advance','play','pause','select','toggle','next','prev','expand','restore','menu'].includes(op)||label.length>65)return done(400);
    if(opening||starting||!page)return done(409);
+   if(op==='advance'&&!target.startsWith('/watch/movie/')&&!/^\d+\. /.test(intent))return done(400);
    last=Date.now();
    res.setHeader('Content-Type','application/json; charset=utf-8');
    control(page,op,label).then(data=>done(200,JSON.stringify(data))).catch(()=>done(409));return;

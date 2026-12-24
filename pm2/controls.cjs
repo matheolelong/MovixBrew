@@ -24,8 +24,19 @@ function videoState(action){
  if(action==='toggle'){if(v.paused)v.play().catch(()=>{});else v.pause()}
  if((action==='next'||action==='prev')&&Number.isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+(action==='next'?10:-10)));
  if(action==='expand'&&v.paused)v.play().catch(()=>{});
- if(action==='expand'&&!document.fullscreenElement&&v.requestFullscreen)v.requestFullscreen().catch(()=>{});
- return {time:v.currentTime,duration:v.duration||0,paused:v.paused,full:document.fullscreenElement===v,ended:v.ended};
+ if(action==='expand'){
+  if(!document.fullscreenElement&&v.requestFullscreen)v.requestFullscreen().catch(()=>{});
+  if(!v.hasAttribute('data-screen')){
+   v.setAttribute('data-screen',v.style.cssText);
+   v.style.cssText+=';position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;object-fit:contain!important;background:black!important;z-index:2147483647!important';
+  }
+ }
+ if(action==='pauseMenu'){
+  v.pause();
+  if(v.hasAttribute('data-screen')){v.style.cssText=v.getAttribute('data-screen');v.removeAttribute('data-screen')}
+ }
+ const rect=v.getBoundingClientRect();
+ return {time:v.currentTime,duration:v.duration||0,paused:v.paused,full:document.fullscreenElement===v||(rect.width>=innerWidth-3&&rect.height>=innerHeight-3&&Math.abs(rect.top)<3),ended:v.ended};
 }
 async function control(page,action,label){
  if(!page||page.isClosed())throw Error('closed');
@@ -35,10 +46,32 @@ async function control(page,action,label){
  }
  if(action==='restore'||action==='menu'){
   await page.evaluate(async()=>{if(document.fullscreenElement)await document.exitFullscreen()});
-  if(action==='menu')await Promise.all(page.frames().map(f=>f.evaluate(videoState,'pause').catch(()=>{})));
+  await Promise.all(page.frames().map(f=>f.evaluate(()=>{for(const n of document.querySelectorAll('iframe[data-screen]')){n.style.cssText=n.getAttribute('data-screen');n.removeAttribute('data-screen')}}).catch(()=>{})));
+  if(action==='menu')await Promise.all(page.frames().map(f=>f.evaluate(videoState,'pauseMenu').catch(()=>{})));
   return {};
  }
  const list=await page.evaluate(choices,null);
+ if(action==='advance'){
+  const prompt=await page.evaluate(()=>{
+   const t=document.body.innerText;
+   if(/Une pub et c.est parti/i.test(t)&&/fenêtre pub/i.test(t))return 'Voir une publicité';
+   if(/Merci pour ton aide/i.test(t))return 'Lecture';
+   return '';
+  });
+  if(prompt&&list.includes(prompt))return {clicked:await page.evaluate(choices,prompt)};
+  for(const frame of page.frames()){
+   const clicked=await frame.evaluate(()=>{
+    for(const b of document.querySelectorAll('button,[role=button],.vjs-big-play-button,.jw-icon-display')){
+     const t=(b.getAttribute('aria-label')||b.title||b.innerText||'').trim();
+     if(!b.getClientRects().length||b.closest('a,form')||b.disabled)continue;
+     if(/^(play( video)?|lecture|lancer la lecture|regarder maintenant|lire la vidéo)$/i.test(t)||b.matches('.vjs-big-play-button,.jw-icon-display')){b.click();return true}
+    }
+    return false;
+   }).catch(()=>false);
+   if(clicked)return {clicked:true};
+  }
+  return {clicked:false};
+ }
  for(const frame of page.frames()){
   try{
    if(frame.parentFrame()){
@@ -47,6 +80,20 @@ async function control(page,action,label){
     if(!box||box.width<240||box.height<120||box.y+box.height<0||box.y>720)continue;
    }
    const video=await frame.evaluate(videoState,action);
+   if(video&&frame.parentFrame()){
+    for(let child=frame;child.parentFrame();child=child.parentFrame()){
+     const host=await child.frameElement();
+     const fits=await host.evaluate((node,op)=>{
+      if(op==='expand'&&!node.hasAttribute('data-screen')){
+       node.setAttribute('data-screen',node.style.cssText);
+       node.style.cssText+=';position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:black!important';
+      }
+      const r=node.getBoundingClientRect();
+      return document.fullscreenElement===node||(r.width>=innerWidth-3&&r.height>=innerHeight-3&&Math.abs(r.top)<3)
+     },action);
+     await host.dispose();if(!fits)video.full=false;
+    }
+   }
    if(video)return {list,video};
   }catch{}
  }

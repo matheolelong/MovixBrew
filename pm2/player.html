@@ -7,9 +7,17 @@
 #options button.active{background:#6cf4d7;color:#09161b}
 #bar{position:fixed;bottom:0;left:0;width:88%;padding:6vh 6vw;background:linear-gradient(transparent,rgba(0,0,0,.94));font:1.65vw Arial;white-space:pre-line;display:none}
 #s{z-index:5;top:auto;bottom:4%;font-size:1.45vw;border-radius:12px}
+body,#panel{background:#080808}
+#inside{margin:28vh 9vw;color:#bbb}
+#inside b{color:#e92332!important}#heading{font-size:3.3vw}
+#options button{background:#282828;color:white;border-radius:.32vw}
+#options button.active{background:white;color:black}
+#bar{padding:10vh 6vw 5vh;font-size:1.32vw;line-height:2.1}
+#bar:before{content:"";display:block;width:100%;height:.34vw;background:linear-gradient(to right,#ed1829 var(--played,0%),#666 var(--played,0%))}
+#s{background:#191919;font-size:1.2vw}
 </style>
 <video id="v" playsinline></video><div id="s">Connexion au serveur…</div>
-<div id="panel"><div id="inside"><b style="color:#6cf4d7;letter-spacing:.3vw">MOVIX   /   LECTEURS</b><div id="heading"></div><div id="note"></div><div id="options"></div>← →  Choisir　 OK  Valider　 Retour  Quitter</div></div><div id="bar"></div>
+<div id="panel"><div id="inside"><b style="color:#6cf4d7;letter-spacing:.3vw">MOVIX</b><div id="heading"></div><div id="note"></div><div id="options"></div></div></div><div id="bar"></div>
 <script src="hls.js"></script><script>
 var v=document.getElementById('v'),s=document.getElementById('s'),started=false;
 function statusText(t){s.style.display='block';s.textContent=t}

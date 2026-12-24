@@ -43,6 +43,8 @@ const uiTests=function uiTests(html,code){
  const run=()=>Function('document','localStorage','location','XMLHttpRequest',html.split('<script>').pop().split('</script>')[0])(doc,{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},loc,X);
  const key=(...ks)=>ks.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  run();ok(active.preview);ok(els.art.style.backgroundImage.includes('image/demo.jpg'));
+ for(let i=0;i<9;i++)key(39);ok(active.preview);
+ for(let i=0;i<9;i++)key(37);ok(active.preview);
  key(13);ok(active.textContent.includes('Regarder'));key(39,39,13);ok(active.textContent.includes('✓'));
  key(37,37,13);ok(loc.href.includes('watch%2Fmovie%2F100'));
  run();ok(active.textContent.includes('Regarder'));key(10009,39,13);ok(active.textContent.includes('Saisons'));
@@ -106,7 +108,7 @@ function cinemaTests(){
  check(choose().join('|')==='Vidzy|VOSTFR|Lecteur 2|Lecture');
  check(!choose('VIP'));check(!choose('Frembed'));check(choose('Lecture')&&clicked==='Lecture');
  const v={getBoundingClientRect:()=>({width:800,height:450,top:0,bottom:450}),currentTime:5,duration:17,readyState:2,paused:false,pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}};
- const state=Function('document','getComputedStyle','innerHeight','return '+videoState.toString())({querySelectorAll:()=>[v]},()=>({}),720);
+ const state=Function('document','getComputedStyle','innerHeight','innerWidth','return '+videoState.toString())({querySelectorAll:()=>[v]},()=>({}),720,1280);
  check(state('prev').time===0);check(state('next').time===10);check(state('next').time===17);
  check(state('pause').paused);check(!state('play').paused);check(state('toggle').paused);
  let timer,send=[],data={list:['Vidzy','Mov']},now=100;
@@ -116,11 +118,22 @@ function cinemaTests(){
  const win={};
  Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
  function key(keyCode){return win.cinemaKey({keyCode,preventDefault(){}})}
- timer();check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
+ timer();check(send.at(-1).includes('op=advance'));
+ check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
  key(39);key(13);check(send.at(-1).endsWith('label=Mov'));
  data.video={full:false};timer();check(send.at(-1).includes('op=expand'));
  data.video.full=true;timer();now+=4000;timer();check(els.panel.style.display==='none');
  key(39);check(send.some(s=>s.includes('op=next')));key(38);check(els.panel.style.display==='block');
- check(!key(10009));return count;
+ check(!key(10009));
+ data={list:['Voir une publicité','Vidzy','Mov']};
+ send=[];Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
+ for(let i=0;i<35;i++)timer();
+ check(send.filter(s=>s.includes('op=select')).length===2);
+ check(send.some(s=>s.endsWith('label=Vidzy')));
+ check(send.some(s=>s.endsWith('label=Mov')));
+ check(!send.some(s=>s.includes('label=Voir')));
+ check(els.panel.style.display==='block');
+ check(!fs.readFileSync('cinema.js','utf8').includes('Afficher le site'));
+ return count;
 }
 console.log(cinemaTests(),'cinema checks OK');

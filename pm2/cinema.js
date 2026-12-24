@@ -1,6 +1,7 @@
 (function(){
  if(!/[?&]cinema=1(?:&|$)/.test(location.search))return;
  function el(id){return document.getElementById(id)}
+ var ticks=0,attempted=[],nextTry=0,progress=-1,stalled=0;
  var panel=el('panel'),note=el('note'),opts=el('options'),bar=el('bar');
  var menu=true,site=false,locked=false,media=null,index=0,labels=[],buttons=[],lastKey='',busy=false,expanding=0,until=0,showAt=0,expanded=false;
  try{el('heading').textContent=decodeURIComponent((location.search.split('&title=')[1]||'Lecture').split('&')[0])}catch(e){}
@@ -13,9 +14,10 @@
  function paint(){
   panel.style.display=menu?'block':'none';
   bar.style.display=!site&&!menu&&media&&(Date.now()<until||media.paused)?'block':'none';
-  if(media)bar.textContent=(media.paused?'Pause':'Lecture')+'     '+clock(media.time)+' / '+clock(media.duration)+'        OK   Lecture / Pause      ← →   10 s      ↑   Lecteurs';
+  if(media&&bar.style.setProperty)bar.style.setProperty('--played',Math.min(100,100*media.time/(media.duration||1))+'%');
+  if(media)bar.textContent=el('heading').textContent+'     '+(media.paused?'Pause':'Lecture')+'     '+clock(media.time)+' / '+clock(media.duration)+'        OK   Lecture / Pause      ← →   10 s      ↑   Lecteurs';
   if(!menu)return;
-  var a=(media?['Reprendre']:[]).concat(labels,['Afficher le site','Relancer']);
+  var a=(media?['Reprendre']:[]).concat(labels,['Relancer']);
   index=Math.max(0,Math.min(index,a.length-1));
   var key=JSON.stringify([index,a,!!media]);
   if(key===lastKey)return;
@@ -32,13 +34,13 @@
  }
  function chooseItem(name){
   if(name==='Relancer'){location.reload();return}
-  if(name==='Afficher le site'){site=true;menu=false;request('restore','',function(){});paint();return}
+  ticks=0;nextTry=0;stalled=0;progress=-1;
   if(name==='Reprendre'){
-   locked=false;expanded=false;poll();return
+   showAt=0;locked=false;expanded=false;poll();return
   }
-  locked=true;note.textContent='Ouverture de '+name+'…';
+  attempted.push(name);locked=true;note.textContent='Ouverture de '+name+'…';
   request('select',name,function(d){
-   if(!d){note.textContent='Choix indisponible. Essaie un autre lecteur.';return}
+   if(!d){locked=false;note.textContent='Choix indisponible. Essaie un autre lecteur.';return}
    locked=false;index=0;expanded=false;showAt=0;media=null;labels=[];paint()
   })
  }
@@ -46,19 +48,33 @@
   if(site||busy||failed)return;
   busy=true;
   request('state','',function(d){
-   busy=false;if(site)return;if(!d){if(started)note.textContent='Commandes indisponibles. Essaie Afficher le site.';return}
-   labels=d.list||[];media=d.video||null;
-   if(!media||!media.full||media.ended){menu=true;if(!media||media.ended)expanded=false;showAt=0}
+   busy=false;if(site)return;if(!d){if(started)note.textContent='Connexion au lecteur interrompue.';return}
+   labels=(d.list||[]).filter(function(n){return !/publicité|^lecture$|lancer la lecture/i.test(n)});media=d.video||null;
+   if(!locked){
+    ticks++;
+    if(media&&media.paused&&showAt&&menu&&ticks>14){locked=true}
+    if(media&&!media.paused&&!media.ended&&media.full){
+     if(media.time!==progress){ticks=0;progress=media.time;stalled=0}else stalled++;
+    }
+    if(!media&&ticks<=9&&ticks%3===1)request('advance','',function(){});
+    if((!media&&ticks>=10||media&&!media.full&&ticks>=13||stalled>=14)&&ticks>=nextTry){
+     var other=labels.filter(function(n){return /^(vidzy|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)&&attempted.indexOf(n)<0});
+     if(other.length&&attempted.length<5){menu=true;chooseItem(other[0]);return}
+     menu=true;locked=true;request('menu','',function(){})
+    }
+   }
+   if(!media||!media.full||media.ended){menu=true;if(!media||media.ended||ticks%4===0)expanded=false;showAt=0}
    if(media&&!locked&&!media.ended){
     if(media.full){
+     if(!showAt&&media.paused)request('play','',function(){});
      if(!showAt){showAt=Date.now()+3200;until=showAt+4000}
-     if(started&&Date.now()>=showAt)menu=false
+     if(started&&Date.now()>=showAt&&(!media.paused||!menu))menu=false
     }else if(!expanded&&Date.now()>expanding){
      expanding=Date.now()+2500;expanded=true;
      request('expand','',function(res){if(!res)expanded=false})
     }
    }
-   note.textContent=media&&media.ended?'Lecture terminée':media&&media.full&&!locked?'Mise en plein écran…':labels.length?'Choisis un lecteur ou une option proposée par Movix.':media?'Plein écran indisponible. Affiche le site pour continuer.':'Recherche de lecteurs… Si rien ne s’affiche, ouvre le site.';
+   note.textContent=media&&media.ended?'Lecture terminée':locked?(labels.length?'Choisis un autre lecteur':'Aucune source disponible. Réessaie dans un instant.'):media?'Préparation de la vidéo…':'Recherche d’une source disponible…';
    paint()
   })
  }
@@ -78,5 +94,5 @@
   return true
  };
  document.onclick=function(){if(failed)location.reload();else if(waiting)playNow(attempt);else if(!site&&!menu)showMenu()};
- note.textContent='Recherche de lecteurs…';paint();setInterval(poll,1100);
+ note.textContent='Préparation de la vidéo…';paint();setInterval(poll,1100);
 })();

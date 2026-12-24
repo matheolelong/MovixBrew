@@ -11,7 +11,7 @@ function identify(p){
 function collect(detail){
  const clean=s=>(s||'').replace(/\s+/g,' ').trim();
  const img=el=>{
-   const url=el && (el.dataset?.src||el.currentSrc||el.src);
+   const url=el && ([el.src,el.currentSrc,el.dataset?.src].find(u=>u&&u.startsWith('https://image.tmdb.org/')));
    return url && /^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?url:'';
  };
  if(detail){
@@ -20,7 +20,7 @@ function collect(detail){
   const images=Array.from(document.images).filter(i=>img(i));
   const cover=images.find(i=>i.naturalWidth>i.naturalHeight*1.35 && i.width>420);
   return {title:clean(h?.innerText||h?.querySelector('img')?.alt||document.title.split(' - Movix')[0]),
-    desc:paragraphs.find(t=>t.length>70)||'',backdrop:img(cover),
+    desc:paragraphs.find(t=>t.length>70)||'',backdrop:img(cover),poster:img(images.find(i=>i.naturalHeight>i.naturalWidth&&i.width>80)),
     genres:Array.from(document.querySelectorAll('a[href*="genre="]')).slice(0,5).map(a=>clean(a.innerText)).join(' · '),
     episodes:Array.from(document.querySelectorAll('h3 button')).map(b=>clean(b.innerText)).filter(t=>/^\d+\./.test(t)).slice(0,50)};
  }
@@ -30,7 +30,7 @@ function collect(detail){
   if(a.tagName==='H2'){group=clean(a.innerText)||group;continue}
   if(a.origin!==location.origin||!/^\/(movie|tv)\/\d+$/.test(a.pathname)||seen.has(a.pathname))continue;
   const box=a.parentElement;
-  const image=a.querySelector('img')||box.querySelector('img');
+  const image=Array.from(box.querySelectorAll('img')).find(i=>img(i)&&i.alt)||box.querySelector('img');
   const title=clean(box.querySelector('h3,h2')?.innerText||a.getAttribute('aria-label')||image?.alt||a.innerText);
   if(!title||/plus d.infos|voir la fiche/i.test(title))continue;
   const parts=box.innerText.split('\n').map(clean).filter(Boolean);
@@ -63,11 +63,27 @@ function create(chromium){
     await tab.goto(url,{waitUntil:'domcontentloaded',timeout:25000});
     const detail=identify(p)==='detail';
     await tab.waitForSelector(detail?'h1':'a[href^="/movie/"],a[href^="/tv/"]',{state:'attached',timeout:10000}).catch(()=>{});
+    const sampled=new Map();
+    function merge(rows){
+     for(const m of rows){
+      const old=sampled.get(m.path);
+      if(!old||(!old.img&&m.img)||(!old.desc&&m.desc&&m.img))sampled.set(m.path,m);
+     }
+    }
     if(!detail&&p!=='/search'){
-     for(let i=0;i<4;i++){await tab.evaluate(()=>window.scrollBy(0,820));await tab.waitForTimeout(145)}
+     await tab.waitForSelector('.carousel-card img[src*="tmdb.org"]',{timeout:1400,state:'attached'}).catch(()=>{});
+     merge(await tab.evaluate(collect,false));
+     for(let i=0;i<4;i++){await tab.evaluate(()=>{
+      for(const row of new Set(Array.from(document.querySelectorAll('.carousel-card'),card=>card.parentElement))){
+       if(row&&row.scrollWidth>row.clientWidth&&row.clientWidth>500)row.scrollLeft+=row.clientWidth;
+      }
+      window.scrollBy(0,820)
+     });await tab.waitForTimeout(190);merge(await tab.evaluate(collect,false))}
     }
     await tab.waitForTimeout(p==='/search'?1150:detail?450:240);
-    const data=await tab.evaluate(collect,detail);
+    const final=await tab.evaluate(collect,detail);
+    if(!detail)merge(final);
+    const data=detail?final:Array.from(sampled.values()).slice(0,120);
     if(detail?data.title:data.length){
      if(cache.size>=80)cache.delete(cache.keys().next().value);
      cache.set(url,{until:Date.now()+600000,data});
