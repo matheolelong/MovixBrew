@@ -1,0 +1,83 @@
+'use strict';
+const base='https://movix.show';
+const sections=['/','/movies','/tv-shows','/anime','/anime/catalogue','/collections','/suggestion','/roulette','/cinegraph','/watchparty/list','/list-catalog','/wishboard','/live-tv','/calendar','/wrapped','/settings','/help','/search'];
+function valid(path){
+ return typeof path==='string' && (sections.includes(path)||/^\/(?:movie|tv|provider|watch\/movie)\/[0-9]{1,10}$/.test(path));
+}
+function identify(p){
+ return /^\/(movie|tv)\/\d+$/.test(p)?'detail':p==='/search'?'search':'list';
+}
+// Only read the public catalogue rendered by the browser.
+function collect(detail){
+ const clean=s=>(s||'').replace(/\s+/g,' ').trim();
+ const img=el=>{
+   const url=el && (el.currentSrc||el.src);
+   return url && /^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/i.test(url)?url:'';
+ };
+ if(detail){
+  const h=document.querySelector('h1');
+  const paragraphs=Array.from(document.querySelectorAll('p')).map(p=>clean(p.innerText));
+  const images=Array.from(document.images).filter(i=>img(i));
+  const cover=images.find(i=>i.naturalWidth>i.naturalHeight*1.35 && i.width>420);
+  return {title:clean(h?.innerText||h?.querySelector('img')?.alt||document.title.split(' - Movix')[0]),
+    desc:paragraphs.find(t=>t.length>70)||'',backdrop:img(cover),
+    genres:Array.from(document.querySelectorAll('a[href*="genre="]')).slice(0,5).map(a=>clean(a.innerText)).join(' · '),
+    episodes:Array.from(document.querySelectorAll('h3 button')).map(b=>clean(b.innerText)).filter(t=>/^\d+\./.test(t)).slice(0,50)};
+ }
+ const seen=new Set(),out=[];
+ let group='À découvrir';
+ for(const a of document.querySelectorAll('h2,a[href]')){
+  if(a.tagName==='H2'){group=clean(a.innerText)||group;continue}
+  if(a.origin!==location.origin||!/^\/(movie|tv)\/\d+$/.test(a.pathname)||seen.has(a.pathname))continue;
+  const box=a.parentElement;
+  const image=box.querySelector('img')||a.querySelector('img')||box.parentElement?.querySelector('img');
+  const title=clean(box.querySelector('h3,h2')?.innerText||a.getAttribute('aria-label')||image?.alt||a.innerText);
+  if(!title||/plus d.infos|voir la fiche/i.test(title))continue;
+  const parts=box.innerText.split('\n').map(clean).filter(Boolean);
+  const year=parts.find(t=>/^(19|20)\d\d$/.test(t))||'';
+  const score=parts.find(t=>/^\d[.,]\d$/.test(t))||'';
+  const desc=parts.find(t=>t.length>55&&t!==title)||'';
+  seen.add(a.pathname);
+  out.push({path:a.pathname,title:title.slice(0,110),img:img(image),desc:desc.slice(0,550),year,score,group});
+  if(out.length>=120)break;
+ }
+ return out;
+}
+function create(chromium){
+ const cache=new Map();
+ let browser,chain=Promise.resolve(),timer;
+ async function read(p,q){
+   if(!valid(p)||q.length>90)throw Error('invalid');
+   const url=base+p+(p==='/search'?'?q='+encodeURIComponent(q):'');
+   const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
+   clearTimeout(timer);
+   if(!browser||!browser.isConnected())browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:true});
+   const tab=await browser.newPage({locale:'fr-FR',viewport:{width:1600,height:950},serviceWorkers:'block'});
+   try{
+    await tab.route('**/*',r=>{
+      const u=new URL(r.request().url());
+      if(u.protocol!=='https:'||/^(localhost|127\.|0\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[)/i.test(u.hostname))return r.abort();
+      if(r.request().isNavigationRequest()&&u.origin!==base)return r.abort();
+      return r.continue();
+    });
+    await tab.goto(url,{waitUntil:'domcontentloaded',timeout:25000});
+    const detail=identify(p)==='detail';
+    await tab.waitForSelector(detail?'h1':'a[href^="/movie/"],a[href^="/tv/"]',{state:'attached',timeout:10000}).catch(()=>{});
+    if(!detail&&p!=='/search'){
+     for(let i=0;i<4;i++){await tab.mouse.wheel(0,820);await tab.waitForTimeout(380)}
+    }
+    await tab.waitForTimeout(p==='/search'?1150:550);
+    const data=await tab.evaluate(collect,detail);
+    if(detail?data.title:data.length){
+     if(cache.size>=80)cache.delete(cache.keys().next().value);
+     cache.set(url,{until:Date.now()+600000,data});
+    }
+    return data;
+   }finally{
+     await tab.close().catch(()=>{});
+     timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);
+   }
+ }
+ return (p,q='')=>{const job=chain.then(()=>read(p,q));chain=job.catch(()=>{});return job};
+}
+module.exports={valid,identify,collect,create,base};

@@ -1,0 +1,154 @@
+'use strict';
+const http=require('node:http'), fs=require('node:fs'), {spawn}=require('node:child_process');
+const {chromium}=require('playwright-core');
+const catalog=require('./catalog.cjs'),readCatalog=catalog.create(chromium);
+let target='/',intent='',opening=false;
+process.chdir(__dirname);
+const origin='https://matheolelong.ddns.net:8081';
+const port=Number(process.env.PORT||8791);
+const dir=process.env.MOVIX_RUN+'/';
+if(!process.env.MOVIX_RUN||!process.env.DISPLAY)throw Error('Use start.sh');
+const keys={13:'Enter',37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',415:'MediaPlayPause',19:'MediaPlayPause',10252:'MediaPlayPause',412:'MediaTrackPrevious',417:'MediaTrackNext'};
+function route(ip,method,path,allowed){
+ if(!allowed||ip!==allowed)return 403;
+ if(method==='POST' && /^\/key\/(13|37|38|39|40|8|10009|415|19|10252|412|417)$/.test(path))return 'key';
+ if(method==='POST'&&path==='/open')return 'open';
+ if(method!=='GET'&&method!=='HEAD')return 405;
+ if(path==='/')return 'tv.html';
+ if(path==='/player.html')return 'player.html';
+ if(/^\/image\/[a-zA-Z0-9_-]{1,100}\.(jpg|png|webp)$/.test(path))return 'image';
+ if(path==='/catalog')return 'catalog';
+ if(path==='/ready')return 'ready';
+ if(path==='/hls.js')return 'node_modules/hls.js/dist/hls.min.js';
+ if(/^\/(live\.m3u8|s\d+\.ts)$/.test(path))return dir+path.slice(1);
+ return 404;
+}
+let browser,page,encoder,starting,last=0,queue=Promise.resolve(),failure='';
+function encode(){
+ const args='-nostdin -hide_banner -loglevel warning -thread_queue_size 512 -f x11grab -video_size 1280x720 -framerate 25 -i '+process.env.DISPLAY+' -thread_queue_size 512 -f pulse -i tv.monitor -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -pix_fmt yuv420p -b:v 3500k -maxrate 5000k -bufsize 7000k -g 25 -keyint_min 25 -sc_threshold 0 -c:a aac -ac 2 -ar 48000 -b:a 128k -af aresample=async=1 -f hls -hls_time 1 -hls_list_size 6 -hls_delete_threshold 3 -hls_flags delete_segments+independent_segments+temp_file -hls_start_number_source epoch -hls_segment_filename '+dir+'s%d.ts '+dir+'live.m3u8';
+ encoder=spawn('ffmpeg',args.split(' '),{stdio:'inherit'});
+ encoder.once('error',err=>{failure='FFmpeg : '+err.code;console.error(failure)});
+ encoder.once('close',code=>{encoder=null;if(code)failure='FFmpeg indisponible ('+code+')'});
+}
+async function start(){
+ failure='';
+ if(!browser){
+ browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:false,args:['--kiosk','--no-first-run','--disable-notifications','--autoplay-policy=no-user-gesture-required','--disable-session-crashed-bubble','--window-size=1280,720','--window-position=0,0']});
+ browser.on('disconnected',()=>{browser=null;page=null});
+ }
+ if(!page||page.isClosed()){
+ const context=await browser.newContext({viewport:null,locale:'fr-FR',acceptDownloads:false,serviceWorkers:'block'});
+ await context.route('**/*',route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(req.isNavigationRequest() && !req.frame().parentFrame() && u.origin!=='https://movix.show')return route.abort();
+   if(/^(localhost|127\.|0\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[)/i.test(u.hostname))return route.abort();
+   return route.continue();
+ });
+ await context.addInitScript({path:'index.js'});
+ await context.addInitScript(function(){
+  if(window.top!==window)return;
+  window.addEventListener('keydown',function(e){
+   if(e.keyCode!==13 || !document.fullscreenElement)return;
+   var video=document.fullscreenElement.querySelector('video') || document.querySelector('video');
+   if(video){ e.preventDefault();e.stopImmediatePropagation();if(video.paused)video.play().catch(function(){});else video.pause(); }
+  },true);
+ });
+ page=await context.newPage();
+ context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
+ page.on('pageerror',err=>console.warn(err.name));
+ await page.goto(catalog.base+target,{waitUntil:'domcontentloaded',timeout:45000});
+ if(intent){
+   const label=intent==='trailer'?'Bande-annonce':intent;
+   const control=page.getByRole('button',{name:label,exact:true}).first();
+   await control.click({timeout:8000}).catch(()=>console.warn('Choix manuel requis'));
+ }
+ if(target.startsWith('/tv/')&&!intent)await page.getByRole('heading',{name:'Épisodes',exact:true}).first().scrollIntoViewIfNeeded({timeout:4000}).catch(()=>{});
+ }
+ await page.bringToFront();
+ if(!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode()}
+}
+function wake(){
+ if(!starting && (!page||page.isClosed()||!encoder)){
+ starting=start().catch(async err=>{failure='Erreur de chargement : '+err.name;console.error(failure,String(err.message).split('\n')[0]);if(browser)await browser.close().catch(()=>{})}).finally(()=>{starting=null});
+ }
+}
+async function command(k){
+ if(!page||page.isClosed())return;
+ if(k===8||k===10009){
+ if(await page.evaluate(()=>!!document.fullscreenElement)){await page.keyboard.press('Escape');return}
+ if(await page.evaluate(()=>/INPUT|TEXTAREA/.test(document.activeElement.tagName))){await page.keyboard.press('Escape');return}
+ if(page.url()==='https://movix.show/')return;
+ await page.goBack({waitUntil:'commit',timeout:5000});return}
+ if(k>=400){
+ await page.evaluate(code=>window.dispatchEvent(new KeyboardEvent('keydown',{keyCode:code,which:code,cancelable:true})),k);return;
+ }
+ await page.keyboard.press(keys[k]);
+}
+const types={html:'text/html; charset=utf-8',js:'application/javascript',ts:'video/mp2t',m3u8:'application/vnd.apple.mpegurl'};
+http.createServer((req,res)=>{
+ const path=req.url.split('?')[0],r=route(req.headers['x-movix-peer'],req.method,path,process.env.TV_IP||'192.168.5.50');
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('X-Frame-Options','DENY');
+ function done(code,data){res.statusCode=code;res.end(data)}
+ if(typeof r==='number')return done(r);
+ if(req.headers.origin && req.headers.origin!==origin)return done(403);
+ const params=new URL(req.url,'http://localhost').searchParams;
+ if(r==='image'){
+   const size=params.get('large')==='1'?'w780':'w342';
+   fetch('https://image.tmdb.org/t/p/'+size+'/'+path.slice(7),{redirect:'error',signal:AbortSignal.timeout(10000)}).then(async response=>{
+     const mime=response.headers.get('content-type')||'';
+     if(!response.ok||!['image/jpeg','image/webp','image/png'].includes(mime.split(';')[0]))return done(404);
+     res.setHeader('Content-Type',mime);done(200,Buffer.from(await response.arrayBuffer()));
+   }).catch(()=>done(502));return;
+ }
+ if(r==='catalog'){
+   const p=params.get('p')||'/',q=params.get('q')||'';
+   if(!catalog.valid(p)||q.length>90||p.startsWith('/watch/'))return done(400);
+   res.setHeader('Content-Type','application/json; charset=utf-8');
+   readCatalog(p,q).then(data=>done(200,JSON.stringify(data))).catch(err=>{console.warn('Catalogue',err.name);done(502,'{}')});
+   return;
+ }
+ if(r==='open'){
+   if(req.headers['x-movix-key']!=='1')return done(403);
+   const p=params.get('p'),a=params.get('a')||'';
+   if(!catalog.valid(p)||a.length>180||a&&a!=='trailer'&&!/^\d+\. /.test(a))return done(400);
+   if(opening||starting)return done(409);
+   opening=true;last=Date.now();
+   (async()=>{
+    if(encoder){const proc=encoder;await new Promise(resolve=>{proc.once('close',resolve);proc.kill('SIGTERM')})}
+    if(browser)await browser.close();
+    target=p;intent=a;failure='';page=null;browser=null;
+    wake();done(200,'ok');
+   })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
+   return;
+ }
+ if(r==='key' && req.headers['x-movix-key']!=='1')return done(403);
+ last=Date.now();
+ if(req.method==='GET' && r==='ready'&&!failure&&!opening)wake();
+ if(r==='tv.html'&&!starting)failure='';
+ if(r==='ready')return done(200,failure||(!starting&&encoder&&fs.existsSync(dir+'live.m3u8')?'yes':'wait'));
+ if(r==='key'){
+ const k=Number(path.slice(5));
+ queue=queue.then(()=>command(k)).catch(e=>console.warn(e.name));return done(204);
+ }
+ fs.readFile(r,(err,data)=>{
+ if(err)return done(404);
+ res.setHeader('Content-Type',types[r.split('.').pop()]);
+ res.setHeader('Content-Length',data.length);done(200,data)
+ })
+}).listen(port,'127.0.0.1',()=>console.log('Movix ready on loopback',port));
+setInterval(async()=>{
+ if(!starting&&Date.now()-last>90000){
+ if(encoder)encoder.kill();
+ if(browser)await browser.close().catch(()=>{});
+ for(const name of fs.readdirSync(dir))if(/^(live\.m3u8|s\d+\.ts)(\.tmp)?$/.test(name))fs.rmSync(dir+name,{force:true});
+ }
+},10000);
+
+async function stop(){
+ if(encoder)encoder.kill('SIGTERM');
+ if(browser)await browser.close().catch(()=>{});
+ process.exit(0);
+}
+process.on('SIGINT',stop);
+process.on('SIGTERM',stop);

@@ -1,11 +1,10 @@
 {
-  "name":"movixbrew-tv",
-  "version":"0.2.2",
-  "private":true,
-  "packageType":"mods",
-  "appName":"Movix TV",
-  "websiteURL":"https://movix.show/",
-  "main":"index.js",
-  "description":"Movix avec navigation par telecommande et filtre publicitaire.",
-  "keys":["MediaPlay","MediaPause","MediaPlayPause","MediaRewind","MediaFastForward"]
+  "name": "movix-salon",
+  "version": "0.4.0",
+  "packageType": "mods",
+  "appName": "Movix Salon",
+  "websiteURL": "https://matheolelong.ddns.net:8081/movix/",
+  "main": "remote.js",
+  "description": "Catalogue TV et lecteur hébergés sur votre serveur Debian.",
+  "keys": []
 }

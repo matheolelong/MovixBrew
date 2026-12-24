@@ -1,0 +1,15 @@
+# Dans le site HTTPS existant sur 8081, avant le handle par defaut
+handle /movix {
+    redir /movix/ 308
+}
+handle_path /movix/* {
+    @outside not remote_ip 192.168.5.50
+    respond @outside 403
+    header {
+        X-Robots-Tag "noindex, nofollow, noarchive"
+        Cache-Control "no-store"
+    }
+    reverse_proxy 127.0.0.1:8791 {
+        header_up X-Movix-Peer {http.request.remote.host}
+    }
+}

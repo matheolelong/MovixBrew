@@ -1,0 +1,53 @@
+const fs=require('node:fs');
+const src=fs.readFileSync('server.cjs','utf8'),html=fs.readFileSync('player.html','utf8');
+const test=function test(src,html){
+ const js=html.split('<script>')[1].split('</script>')[0];
+ Function(src);Function(js);
+ let route=Function('dir',src.slice(src.indexOf('function route'),src.indexOf('let browser'))+'return route')('/tmp/movix/');
+ let count=0;function check(x){if(!x)throw Error('case '+count);count++}
+ let tv='192.168.5.50'
+ for(let path of ['/','/ready','/live.m3u8','/hls.js','/s1234567.ts']){check(typeof route(tv,'GET',path,tv)==='string');check(route('192.168.5.52','GET',path,tv)===403);check(route(tv,'POST',path,tv)===405)}
+ for(let k of [13,37,38,39,40,8,10009,415,19,10252,412,417]){check(route(tv,'POST','/key/'+k,tv)==='key');check(route(tv,'GET','/key/'+k,tv)===404)}
+ for(let path of ['/../etc/passwd','/s../file.ts','/key/999','/key/13/','/s9.ts.jpg'])check(route(tv,'GET',path,tv)===404)
+ for(let native of [true,false]){
+ let key,req,played=0,source;let v={canPlayType:()=>native,play(){played++}},s={style:{}},d={getElementById:x=>x==='v'?v:s,addEventListener:(x,h)=>key=h};
+ class H{static isSupported(){return true}static Events={ERROR:1,MANIFEST_PARSED:2};loadSource(x){source=x}attachMedia(){}on(k,cb){if(k===2)cb()}}
+ Function('document','window','XMLHttpRequest','Hls','location',js)(d,{Hls:H},class{open(m,path){req=path}setRequestHeader(k,v){check(k==='X-Movix-Key'&&v==='1')}send(){this.status=200;this.responseText=req.indexOf('open')===0?'ok':'yes';if(this.onload)this.onload()}},H,{search:"?p=%2Fmovies",replace(){}});
+ check(played===1);check((v.src||source)==='live.m3u8');v.onplaying();
+ for(let keyCode of [13,37,38,39,40]){key({keyCode,preventDefault(){}});check(req==='key/'+keyCode)}
+ }
+ check(src.includes("listen(port,'127.0.0.1'"));check(!html.includes('src="/'));check(route(undefined,'GET','/',tv)===403);
+ return count
+};
+console.log(test(src,html),'checks OK');
+const uiTests=function uiTests(html,code){
+ const mod={};Function('module',code)(mod);
+ let checks=0;function ok(x,msg){if(!x)throw Error(msg||'failure '+checks);checks++}
+ for(const path of ['/','/tv-shows','/tv/42','/movie/100','/watch/movie/10378','/live-tv','/provider/8','/calendar','/anime','/anime/catalogue'])ok(mod.exports.valid(path))
+ for(const path of ['//host','/movies/..','/movie/1?','/tv/-1','/provider/abc','/watch/movie/1/','https://movix.show','/tv/','/../','/api'])ok(!mod.exports.valid(path))
+ class El{
+ constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.classList={add:()=>{active=this},remove:()=>{}}}
+ appendChild(el){this.children.push(el);return el}
+ set innerHTML(t){this.children=[]}
+ querySelector(t){return this.children.find(x=>x.tag===t)}
+ click(){this.onclick()}focus(){}blur(){if(this.onblur)this.onblur()}
+ }
+ let active,down,storage={},loc={},calls=[];
+ const els={nav:new El(),main:new El(),art:new El(),hint:new El()};
+ const doc={getElementById:k=>els[k],createElement:t=>new El(t),addEventListener:(k,fn)=>down=fn};
+ const list=Array.from({length:15},(_,i)=>({title:'Titre '+i,path:(i===1?'/tv/':'/movie/')+(100+i),group:i<10?'Jour':'Soir',img:'https://image.tmdb.org/t/p/w342/demo.jpg'}));
+ class X{open(m,path){this.path=path;calls.push(path)}send(){this.status=200;this.responseText=JSON.stringify(/%2F(movie|tv)%2F/.test(this.path)?{desc:'Résumé',genres:'Action',episodes:['1. Premier','2. Deuxième']}:list);this.onload()}}
+ const run=()=>Function('document','localStorage','location','XMLHttpRequest',html.split('<script>')[1].split('</script>')[0])(doc,{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},loc,X);
+ const key=(...ks)=>ks.forEach(keyCode=>down({keyCode,preventDefault(){}}));
+ run();ok(active.preview);ok(els.art.style.backgroundImage.includes('image/demo.jpg'));
+ key(13);ok(active.textContent.includes('Regarder'));key(39,39,13);ok(active.textContent.includes('✓'));
+ key(37,37,13);ok(loc.href.includes('watch%2Fmovie%2F100'));
+ run();ok(active.textContent.includes('Regarder'));key(10009,39,13);ok(active.textContent.includes('Saisons'));
+ key(40,13);ok(loc.href.includes('Premier'));run();key(10009,10009);ok(active.textContent==='Accueil');
+ key(39,39,39,39,13);ok(active.tag==='input');key(13);active.value='Big Buck Bunny';key(13);ok(calls.at(-1).includes('Big%20Buck%20Bunny'));
+ key(10009,39,13);ok(active.preview);key(13);ok(active.textContent.includes('Regarder'));
+ key(10009,10009,39,13);ok(active.preview);key(10009,39,13);ok(active.textContent==='Plateformes');
+ key(13,13);ok(loc.href.includes('provider%2F8'));
+ return checks;
+};
+console.log(uiTests(fs.readFileSync('tv.html','utf8'),fs.readFileSync('catalog.cjs','utf8')),'UI checks OK');

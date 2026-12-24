@@ -1,0 +1,7 @@
+# Movix TV — variante serveur PM2
+Le PC sert au transfert seulement. Le serveur exécute Chromium avec un écran X virtuel et une sortie PulseAudio privée. FFmpeg ne capture que cet affichage et ce son. Le lecteur TV utilise le HLS natif ou hls.js. Le bouton OK et les flèches sont relayés lorsque Samsung les laisse passer. Le lecteur web ne propose pas de clavier distant. Les lecteurs tiers, les restrictions de lecture et les touches interceptées par Samsung peuvent limiter les commandes. La latence est de plusieurs secondes. Une seule session, fermée après environ 90 à 100 secondes sans requête. Ne saisis pas de données sensibles dans le navigateur distant.
+
+Sur la TV, ouvrir Internet puis https://matheolelong.ddns.net:8081/movix/ et ajouter aux favoris. Cette variante ne modifie pas MovixBrew dans TizenBrew. Garder la réservation DHCP de la TV sur 192.168.5.50. La résolution du nom et le certificat doivent fonctionner sur le réseau local.
+
+## Interface 0.4.0
+Catalogue lu depuis les pages publiques avec Chromium. Le menu, les favoris et les titres récents sont gérés par la TV. Les titres récents indiquent une demande d'ouverture et non la position de lecture. Les rubriques complémentaires et les saisons passent par le lecteur distant. Les flèches changent de titre et de rayon, Retour quitte le lecteur. Le résultat dépend de la structure du site et de la disponibilité de ses lecteurs tiers. L’essai réel de deux courts métrages a atteint la recherche des lecteurs, sans confirmation du démarrage vidéo.

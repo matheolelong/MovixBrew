@@ -1,13 +1,9 @@
-# MovixBrew
-Module TizenBrew expérimental pour movix.show. Conçu pour UE55MU6175.
-Mettre le contenu de ce dossier à la racine d’un dépôt GitHub accessible à TizenBrew. Ajouter le dépôt comme module GitHub dans TizenBrew puis ouvrir Movix TV. Le ZIP contient les sources, il ne s’installe pas comme un WGT.
+# Movix Salon 0.4.0
 
-Les flèches déplacent le cadre orange. OK active la sélection. Retour quitte la saisie ou tente de revenir dans l’historique de la page. Lecture, pause et saut de 10 secondes ciblent le premier élément vidéo de la page principale. Les lecteurs tiers en iframe sont hors de portée. Si le site ne se charge pas sur Chromium 47, le module seul ne pourra pas le rendre compatible.
+Cette branche contient deux composants. TizenBrew lit le package.json à la racine et lance le site HTTPS. Debian utilise exclusivement le dossier pm2. Les données de catalogue et le lecteur HLS nécessitent un serveur opérationnel.
 
-Test hors ligne avec Node.js : node test.cjs
+1. Lire pm2/INSTALLATION.md puis déployer pm2 sur Debian. Les commandes npm et PM2 s'exécutent dans le dossier déployé, jamais à la racine.
+2. Sur le réseau local de la TV, vérifier le DNS du domaine, le certificat et le passage du port 8081. Caddy doit voir la véritable IP locale de la TV.
+3. Dans TizenBrew, choisir GitHub et ajouter matheolelong/MovixBrew@salon. L'ancien module @main reste indépendant.
 
-## Filtrage publicitaire (0.2.0)
-
-Le filtre démarre dès l’injection. Il masque les emplacements publicitaires connus, filtre fetch et XMLHttpRequest par domaine et retire les ressources publicitaires détectées dans la page. Certaines ressources peuvent déjà avoir été téléchargées ou exécutées avant leur retrait.
-
-Les fenêtres externes et les fenêtres vides ouvertes par script sont bloquées, y compris si elles servent à une connexion ou à ouvrir un lecteur externe. Les liens ordinaires dans le même onglet restent disponibles hors des domaines bloqués. Le filtrage ne s’étend ni aux documents tiers intégrés ni aux publicités incluses dans le flux vidéo.
+Le chargement du site, le plein écran, la lecture HLS et les touches multimédia n'ont pas encore été validés sur un modèle de 2017. Le navigateur Internet de la TV peut aussi ouvrir l'adresse indiquée par websiteURL. N'exposez pas la capture du navigateur au public.
