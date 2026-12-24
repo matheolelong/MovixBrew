@@ -52,7 +52,7 @@ function create(chromium){
    const hit=cache.get(url);if(hit&&hit.until>Date.now())return hit.data;
    clearTimeout(timer);
    if(!browser||!browser.isConnected())browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:true});
-   const tab=await browser.newPage({locale:'fr-FR',viewport:{width:1600,height:950},serviceWorkers:'block'});
+   const tab=await browser.newPage({locale:'fr-FR',viewport:{width:1600,height:identify(p)==='detail'?950:2300},serviceWorkers:'block'});
    try{
     await tab.route('**/*',r=>{
       const u=new URL(r.request().url());
@@ -73,15 +73,38 @@ function create(chromium){
     if(!detail&&p!=='/search'){
      await tab.waitForSelector('.carousel-card img[src*="tmdb.org"]',{timeout:1400,state:'attached'}).catch(()=>{});
      merge(await tab.evaluate(collect,false));
-     for(let i=0;i<8;i++){await tab.evaluate(()=>{
-      document.querySelectorAll('img[loading="lazy"]').forEach(img=>img.loading='eager');
-      for(const row of new Set(Array.from(document.querySelectorAll('.carousel-card'),card=>card.parentElement))){
-       let rail=row;
-       while(rail&&rail!==document.body&&rail.scrollWidth<=rail.clientWidth+10)rail=rail.parentElement;
-       if(rail&&rail!==document.body&&rail.clientWidth>500)rail.scrollLeft+=rail.clientWidth*0.85;
+     // Move the visible rows across first. Lazy cards outside the viewport
+     // otherwise lose their <img> when the vertical scroll advances.
+     for(let band=0;band<4;band++){
+      if(band)await tab.evaluate(()=>window.scrollBy(0,1600));
+      await tab.waitForTimeout(210);
+      for(let step=0;step<6;step++){
+       merge(await tab.evaluate(collect,false));
+       const moved=await tab.evaluate(()=>{
+        const rails=new Set();
+        for(const card of document.querySelectorAll('.carousel-card')){
+         const rect=card.getBoundingClientRect();
+         if(rect.bottom<=0||rect.top>=innerHeight)continue;
+         let rail=card.parentElement;
+         while(rail&&rail!==document.body){
+          if(rail.clientWidth>500&&rail.scrollWidth>rail.clientWidth+10&&getComputedStyle(rail).overflowX!=='visible'){rails.add(rail);break}
+          rail=rail.parentElement;
+         }
+        }
+        let changed=false;
+        for(const rail of rails){
+         const before=rail.scrollLeft;
+         rail.style.scrollBehavior='auto';rail.style.scrollSnapType='none';
+         rail.scrollLeft+=rail.clientWidth*0.85;
+         if(rail.scrollLeft>before+1)changed=true;
+        }
+        return changed;
+       });
+       if(!moved)break;
+       await tab.waitForTimeout(155);
       }
-      window.scrollBy(0,590)
-     });await tab.waitForTimeout(245);merge(await tab.evaluate(collect,false))}
+      merge(await tab.evaluate(collect,false));
+     }
     }
     await tab.waitForTimeout(p==='/search'?1150:detail?450:240);
     const final=await tab.evaluate(collect,detail);

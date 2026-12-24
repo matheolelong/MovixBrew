@@ -37,11 +37,20 @@ function videoState(action){
   if(v.hasAttribute('data-screen')){v.style.cssText=v.getAttribute('data-screen');v.removeAttribute('data-screen')}
  }
  const rect=v.getBoundingClientRect();
- return {time:v.currentTime,duration:v.duration||0,paused:v.paused,full:document.fullscreenElement===v||(rect.width>=innerWidth-3&&rect.height>=innerHeight-3&&Math.abs(rect.top)<3),ended:v.ended};
+ return {clean:v.hasAttribute?.("data-screen")||false,time:v.currentTime,duration:v.duration||0,paused:v.paused,full:document.fullscreenElement===v||(rect.width>=innerWidth-3&&rect.height>=innerHeight-3&&Math.abs(rect.top)<3),ended:v.ended};
+}
+function isolateScreen(){
+ if(document.getElementById('movix-cinema-layer'))return;
+ const style=document.createElement('style');
+ style.id='movix-cinema-layer';
+ style.textContent='html:has([data-screen]),html:has([data-screen]) *{cursor:none!important} html:has([data-screen]) body *:not([data-screen]):not(:has([data-screen])){visibility:hidden!important} [data-screen]{visibility:visible!important;cursor:none!important}';
+ document.head.appendChild(style);
 }
 async function control(page,action,label){
  if(!page||page.isClosed())throw Error('closed');
  if(action==='select'){
+  // Restore web controls when switching after a stalled fullscreen stream.
+  if(await page.evaluate(()=>!!document.querySelector('[data-screen]')))await control(page,'menu');
   if(!label||!await page.evaluate(choices,label))throw Error('stale');
   return {};
  }
@@ -94,10 +103,12 @@ async function control(page,action,label){
     if(!box||box.width<240||box.height<120||box.y+box.height<0||box.y>720)continue;
    }
    const video=await frame.evaluate(videoState,action);
+   if(video&&!video.pending&&action==='expand')await frame.evaluate(isolateScreen);
    if(video?.pending){pending=true;continue}
    if(video&&frame.parentFrame()){
     for(let child=frame;child.parentFrame();child=child.parentFrame()){
      const host=await child.frameElement();
+     if(action==='expand')await child.parentFrame().evaluate(isolateScreen);
      const fits=await host.evaluate((node,op)=>{
       if(op==='expand'&&!node.hasAttribute('data-screen')){
        node.setAttribute('data-screen',node.style.cssText);

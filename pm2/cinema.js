@@ -32,6 +32,7 @@
   site=false;menu=true;locked=true;index=0;expanded=false;showAt=0;
   request('menu','',function(){});paint()
  }
+ function groupsForMov(names){return names.filter(function(n){return /\bfstream\b/i.test(n)&&attempted.indexOf('|'+n)<0})[0]}
  function readerKey(name){return group+'|'+name.replace(/\s+En cours$/i,'')}
  function chooseItem(name){
   if(name==='Relancer'){location.reload();return}
@@ -63,7 +64,16 @@
     var folders=labels.filter(function(n){return /^lecteurs?\s+[^0-9]/i.test(n)});
     var readers=labels.filter(function(n){return /^(vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)});
     var current=readers.filter(function(n){return /\bEn cours$/i.test(n)})[0];
-    if(current&&attempted.indexOf(readerKey(current))<0)attempted.push(readerKey(current));
+    var mov=readers.filter(function(n){return /^mov\b/i.test(n)})[0];
+    var preferred=mov&&mov!==current&&attempted.indexOf(readerKey(mov))<0;
+    var activeChoice=readers.some(function(n){return attempted.indexOf(readerKey(n))>=0});
+    // Reach Mov without waiting for the default Vidzy iframe to time out.
+    if(!media&&attempted.length<10&&!activeChoice&&!(d.list||[]).some(function(n){return /publicité|^lecture$/i.test(n)})){
+     if(preferred){chooseItem(mov);return}
+     if(!readers.length&&!group&&groupsForMov(folders)){chooseItem(groupsForMov(folders));return}
+     if(!readers.length&&!folders.length&&root&&!group&&!opens&&ticks>=2){chooseItem(root);return}
+    }
+    if(current&&!activeChoice&&attempted.indexOf(readerKey(current))<0)attempted.push(readerKey(current));
     var fresh=readers.filter(function(n){return attempted.indexOf(readerKey(n))<0});
     var groups=folders.filter(function(n){return attempted.indexOf('|'+n)<0&&attempted.indexOf(group+'|'+n)<0});
     if(!media&&ticks<=10&&ticks%3===1){
@@ -85,6 +95,7 @@
    if(!media||!media.full||media.ended){menu=true;if(!media||media.ended||ticks%4===0)expanded=false;showAt=0}
    if(media&&!locked&&!media.ended){
     if(media.full){
+     if(media.clean===false&&!expanded){expanded=true;request('expand','',function(res){if(!res)expanded=false})}
      if(!showAt&&media.paused)request('play','',function(){});
      if(!showAt){showAt=Date.now()+3200;until=showAt+4000}
      if(started&&Date.now()>=showAt&&(!media.paused||!menu))menu=false

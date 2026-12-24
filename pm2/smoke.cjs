@@ -26,17 +26,23 @@ const fs=require('node:fs');
   });
   await frame.waitForFunction(()=>document.querySelector('video').currentTime>0);
   assert((await control(page,'advance')).clicked);
+  await page.evaluate(()=>{for(const t of ['Retour','Sources']){
+   const b=document.createElement('button');b.innerText=t;b.className='overlay';document.body.appendChild(b)
+  }});
   await control(page,'expand');
   await page.waitForTimeout(600);
   const a=await control(page,'state');
-  assert(a.video?.full,'video not fullscreen');
+  assert(a.video?.full&&a.video.clean,'video not fullscreen');
+  assert.equal(await page.locator('.overlay:visible').count(),0,'site overlay visible');
   await page.waitForTimeout(600);
   assert((await control(page,'state')).video.time>a.video.time,'no progression');
   assert((await control(page,'pause')).video.paused);
   await control(page,'menu');
+  assert.equal(await page.locator('.overlay:visible').count(),2,'menu did not return');
   console.log('OK video iframe, playback and pause');
   const data=await catalog.create(chromium)('/');
   assert(data.length>=7,'empty catalogue');
+  console.log('Home posters',data.filter(m=>m.img).length,'/',data.length);
   const cards=data.slice(0,7);
   console.log('Images on first rail',cards.filter(m=>m.img).length,'/7');
   assert(cards.every(m=>m.img),'missing poster URL');

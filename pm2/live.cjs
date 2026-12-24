@@ -25,7 +25,7 @@ async function run(){
   let failures=0;
   for(const id of ['45745','10378']){
    const page=await browser.newPage({serviceWorkers:'block'});
-   let previous='',baseline=null,ok=false,segments=0;
+   const began=Date.now();let previous='',baseline=null,ok=false,segments=0;
    try{
     await page.route('**/*',async route=>{
      const req=route.request(),u=new URL(req.url());
@@ -35,11 +35,11 @@ async function run(){
      if(u.pathname==='/control'&&response.ok()){
       const op=u.searchParams.get('op'),d=await response.json();
       const log=JSON.stringify([op,u.searchParams.get('label'),d.list,d.clicked,d.stage,d.pending,!!d.video,d.video?.full]);
-      if(log!==previous)console.log(id,log);
+      if(log!==previous)console.log(id,Math.round((Date.now()-began)/1000)+'s',log);
       previous=log;
       if(op==='state'){
        const v=d.video;
-       if(!v||!v.full||v.paused||v.ended||!(v.duration>60))baseline=null;
+       if(!v||!v.full||!v.clean||v.paused||v.ended||!(v.duration>60))baseline=null;
        else{
         const client=await page.evaluate(()=>({time:document.querySelector('video').currentTime,visible:getComputedStyle(document.getElementById('panel')).display==='none'}));
         if(client.visible){
@@ -55,7 +55,7 @@ async function run(){
     await page.goto(origin+'/player.html?cinema=1&p=%2Fwatch%2Fmovie%2F'+id);
     for(let i=0;i<120&&!ok;i++)await sleep(1000);
     if(!ok){failures++;console.error(id,'FAIL',await page.locator('#note').innerText(),await page.locator('#s').innerText())}
-    else console.log(id,'PASS: source and HLS advancing in fullscreen');
+    else console.log(id,Math.round((Date.now()-began)/1000)+'s','PASS: source and HLS advancing in fullscreen');
    }finally{await page.close()}
   }
   if(failures)throw Error(failures+' real playback tests failed');

@@ -129,7 +129,7 @@ function cinemaTests(){
  const win={};
  Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
  function key(keyCode){return win.cinemaKey({keyCode,preventDefault(){}})}
- timer();check(send.at(-1).includes('op=advance'));
+ timer();check(send.at(-1).endsWith('label=Mov'));timer();
  check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
  key(39);key(13);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
  data.video={full:false};timer();check(send.at(-1).includes('op=expand'));
@@ -151,18 +151,21 @@ function cinemaTests(){
  check(send.some(s=>s.endsWith('label=Sources')));
  step(['Sources','Lecteurs FStream (2)','Lecteurs VO/VOSTFR'],2);
  check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Lecteurs%20FStream%20(2)'));
- step(['Sources','Vidzy','Mov'],2);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Vidzy'));
- step(['Sources','Vidzy','Mov'],12);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
+ step(['Sources','Vidzy','Mov'],2);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
+ step(['Sources','Vidzy','Mov'],12);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Vidzy'));
  data={list:[],video:{full:true,paused:false,time:2}};timer();now+=4000;data.video.time=6;timer();
  check(els.panel.style.display==='none');
  send=[];Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
  const folders=['Sources','Lecteurs FStream (2)','Lecteurs VO/VOSTFR'];
  step(['Sources'],2);step(folders,2);
  send=[];data={list:folders.concat(sources.slice(0,2).map(s=>s.slice(10))),pending:true};
+ timer();check(send.at(-1).endsWith('label=Mov%20HD%20Default'));
+ check(!send.some(s=>s.includes('op=advance')));
+ data.list=folders.concat('Vidzy HD Default','Mov HD Default En cours');
  for(let i=0;i<11;i++)timer();
  check(send.filter(s=>s.includes('op=advance')).length===4);
- check(!send.some(s=>s.includes('op=select')));
- timer();check(send.at(-1).endsWith('label=Mov%20HD%20Default'));
+ check(send.filter(s=>s.includes('op=select')).length===1);
+ timer();check(send.at(-1).endsWith('label=Vidzy%20HD%20Default'));
  step(folders,7);check(send.at(-1).endsWith('label=Lecteurs%20VO%2FVOSTFR'));
  step(folders.concat(sources.slice(2)),2);check(send.at(-1).endsWith('label=Vidy%20VO%2FVOSTFR'));
  return count;

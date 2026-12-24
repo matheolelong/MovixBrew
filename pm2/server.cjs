@@ -43,7 +43,7 @@ async function captureArea(){
  return w+'x'+h+' -framerate 25 -i '+process.env.DISPLAY+'+'+x+','+y;
 }
 function encode(area){
- const args='-nostdin -hide_banner -loglevel warning -thread_queue_size 512 -f x11grab -video_size '+area+' -thread_queue_size 512 -f pulse -i tv.monitor -vf scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1 -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -pix_fmt yuv420p -b:v 3500k -maxrate 5000k -bufsize 7000k -g 25 -keyint_min 25 -sc_threshold 0 -c:a aac -ac 2 -ar 48000 -b:a 128k -af aresample=async=1 -f hls -hls_time 1 -hls_list_size 6 -hls_delete_threshold 3 -hls_flags delete_segments+independent_segments+temp_file -hls_start_number_source epoch -hls_segment_filename '+dir+'s%d.ts '+dir+'live.m3u8';
+ const args='-nostdin -hide_banner -loglevel warning -thread_queue_size 512 -f x11grab -draw_mouse 0 -video_size '+area+' -thread_queue_size 512 -f pulse -i tv.monitor -vf scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1 -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -pix_fmt yuv420p -b:v 3500k -maxrate 5000k -bufsize 7000k -g 25 -keyint_min 25 -sc_threshold 0 -c:a aac -ac 2 -ar 48000 -b:a 128k -af aresample=async=1 -f hls -hls_time 1 -hls_list_size 6 -hls_delete_threshold 3 -hls_flags delete_segments+independent_segments+temp_file -hls_start_number_source epoch -hls_segment_filename '+dir+'s%d.ts '+dir+'live.m3u8';
  encoder=spawn('ffmpeg',args.split(' '),{stdio:'inherit'});
  encoder.once('error',err=>{failure='FFmpeg : '+err.code;console.error(failure)});
  encoder.once('close',code=>{encoder=null;if(code)failure='FFmpeg indisponible ('+code+')'});
