@@ -29,8 +29,21 @@ function route(ip,method,path,prefix){
  return 404;
 }
 let browser,page,encoder,starting,last=0,queue=Promise.resolve(),failure='';
-function encode(){
- const args='-nostdin -hide_banner -loglevel warning -thread_queue_size 512 -f x11grab -video_size 1280x720 -framerate 25 -i '+process.env.DISPLAY+' -thread_queue_size 512 -f pulse -i tv.monitor -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -pix_fmt yuv420p -b:v 3500k -maxrate 5000k -bufsize 7000k -g 25 -keyint_min 25 -sc_threshold 0 -c:a aac -ac 2 -ar 48000 -b:a 128k -af aresample=async=1 -f hls -hls_time 1 -hls_list_size 6 -hls_delete_threshold 3 -hls_flags delete_segments+independent_segments+temp_file -hls_start_number_source epoch -hls_segment_filename '+dir+'s%d.ts '+dir+'live.m3u8';
+async function captureArea(){
+ const session=await page.context().newCDPSession(page);
+ try{
+  const {windowId}=await session.send('Browser.getWindowForTarget');
+  await session.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'fullscreen'}});
+ }catch(err){console.warn('Window fullscreen unavailable',err.name)}
+ finally{await session.detach()}
+ await page.waitForFunction(()=>innerHeight===720&&innerWidth===1280,null,{timeout:1300}).catch(()=>{});
+ const [x,y,w,h]=await page.evaluate(()=>[screenX,screenY+outerHeight-innerHeight,innerWidth,innerHeight]);
+ if(w<640||h<360||x<0||y<0||x+w>1280||y+h>720)throw Error('Invalid capture geometry');
+ console.log('Movix viewport',x,y,w,h);
+ return w+'x'+h+' -framerate 25 -i '+process.env.DISPLAY+'+'+x+','+y;
+}
+function encode(area){
+ const args='-nostdin -hide_banner -loglevel warning -thread_queue_size 512 -f x11grab -video_size '+area+' -thread_queue_size 512 -f pulse -i tv.monitor -vf scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1 -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -pix_fmt yuv420p -b:v 3500k -maxrate 5000k -bufsize 7000k -g 25 -keyint_min 25 -sc_threshold 0 -c:a aac -ac 2 -ar 48000 -b:a 128k -af aresample=async=1 -f hls -hls_time 1 -hls_list_size 6 -hls_delete_threshold 3 -hls_flags delete_segments+independent_segments+temp_file -hls_start_number_source epoch -hls_segment_filename '+dir+'s%d.ts '+dir+'live.m3u8';
  encoder=spawn('ffmpeg',args.split(' '),{stdio:'inherit'});
  encoder.once('error',err=>{failure='FFmpeg : '+err.code;console.error(failure)});
  encoder.once('close',code=>{encoder=null;if(code)failure='FFmpeg indisponible ('+code+')'});
@@ -38,7 +51,7 @@ function encode(){
 async function start(){
  failure='';
  if(!browser){
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:false,args:['--kiosk','--no-first-run','--disable-notifications','--autoplay-policy=no-user-gesture-required','--disable-session-crashed-bubble','--window-size=1280,720','--window-position=0,0']});
+ browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:false,args:['--kiosk','--start-fullscreen','--force-device-scale-factor=1','--no-first-run','--disable-notifications','--autoplay-policy=no-user-gesture-required','--disable-session-crashed-bubble','--window-size=1280,720','--window-position=0,0']});
  browser.on('disconnected',()=>{browser=null;page=null});
  }
  if(!page||page.isClosed()){
@@ -60,7 +73,7 @@ async function start(){
  });
  page=await context.newPage();
  context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
- page.on('pageerror',err=>console.warn(err.name));
+ page.on('pageerror',err=>console.warn('Page',err.name,String(err.message).replace(/https?:\/\/[^ ]+/g,'[url]').slice(0,140)));
  await page.goto(catalog.base+target,{waitUntil:'domcontentloaded',timeout:45000});
  if(intent){
    const label=intent==='trailer'?'Bande-annonce':intent;
@@ -70,7 +83,7 @@ async function start(){
  if(target.startsWith('/tv/')&&!intent)await page.getByRole('heading',{name:'Épisodes',exact:true}).first().scrollIntoViewIfNeeded({timeout:4000}).catch(()=>{});
  }
  await page.bringToFront();
- if(!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode()}
+ if(!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode(await captureArea())}
 }
 function wake(){
  if(!starting && (!page||page.isClosed()||!encoder)){

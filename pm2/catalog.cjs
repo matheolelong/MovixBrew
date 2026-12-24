@@ -39,7 +39,7 @@ function collect(detail){
   const desc=parts.find(t=>t.length>55&&t!==title)||'';
   seen.add(a.pathname);
   out.push({path:a.pathname,title:title.slice(0,110),img:img(image),desc:desc.slice(0,550),year,score,group});
-  if(out.length>=120)break;
+  if(out.length>=200)break;
  }
  return out;
 }
@@ -73,17 +73,20 @@ function create(chromium){
     if(!detail&&p!=='/search'){
      await tab.waitForSelector('.carousel-card img[src*="tmdb.org"]',{timeout:1400,state:'attached'}).catch(()=>{});
      merge(await tab.evaluate(collect,false));
-     for(let i=0;i<4;i++){await tab.evaluate(()=>{
+     for(let i=0;i<8;i++){await tab.evaluate(()=>{
+      document.querySelectorAll('img[loading="lazy"]').forEach(img=>img.loading='eager');
       for(const row of new Set(Array.from(document.querySelectorAll('.carousel-card'),card=>card.parentElement))){
-       if(row&&row.scrollWidth>row.clientWidth&&row.clientWidth>500)row.scrollLeft+=row.clientWidth;
+       let rail=row;
+       while(rail&&rail!==document.body&&rail.scrollWidth<=rail.clientWidth+10)rail=rail.parentElement;
+       if(rail&&rail!==document.body&&rail.clientWidth>500)rail.scrollLeft+=rail.clientWidth*0.85;
       }
-      window.scrollBy(0,820)
-     });await tab.waitForTimeout(190);merge(await tab.evaluate(collect,false))}
+      window.scrollBy(0,590)
+     });await tab.waitForTimeout(245);merge(await tab.evaluate(collect,false))}
     }
     await tab.waitForTimeout(p==='/search'?1150:detail?450:240);
     const final=await tab.evaluate(collect,detail);
     if(!detail)merge(final);
-    const data=detail?final:Array.from(sampled.values()).slice(0,120);
+    const data=detail?final:Array.from(sampled.values()).slice(0,200);
     if(detail?data.title:data.length){
      if(cache.size>=80)cache.delete(cache.keys().next().value);
      cache.set(url,{until:Date.now()+600000,data});

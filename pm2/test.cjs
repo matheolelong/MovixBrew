@@ -107,6 +107,10 @@ function cinemaTests(){
  const choose=Function('document','getComputedStyle','return '+choices.toString())({querySelectorAll:()=>nodes},()=>({}));
  check(choose().join('|')==='Vidzy|VOSTFR|Lecteur 2|Lecture');
  check(!choose('VIP'));check(!choose('Frembed'));check(choose('Lecture')&&clicked==='Lecture');
+ nodes.push(...['🎬 Lecteurs FStream (2)','🌎 Lecteurs VO/VOSTFR','▶️  Vidzy','🎬 Lecteurs VIP',' 🔊 Sources'].map(innerText=>({innerText,getClientRects:()=>[1],click:()=>clicked=innerText})));
+ check(choose().includes('Lecteurs FStream (2)'));check(choose().includes('Lecteurs VO/VOSTFR'));
+ check(choose('Lecteurs FStream (2)')&&clicked==='🎬 Lecteurs FStream (2)');
+ check(choose().includes('Sources'));check(!choose('Lecteurs VIP'));check(choose().filter(n=>n==='Vidzy').length===1);
  const v={getBoundingClientRect:()=>({width:800,height:450,top:0,bottom:450}),currentTime:5,duration:17,readyState:2,paused:false,pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}};
  const state=Function('document','getComputedStyle','innerHeight','innerWidth','return '+videoState.toString())({querySelectorAll:()=>[v]},()=>({}),720,1280);
  check(state('prev').time===0);check(state('next').time===10);check(state('next').time===17);
@@ -120,7 +124,7 @@ function cinemaTests(){
  function key(keyCode){return win.cinemaKey({keyCode,preventDefault(){}})}
  timer();check(send.at(-1).includes('op=advance'));
  check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
- key(39);key(13);check(send.at(-1).endsWith('label=Mov'));
+ key(39);key(13);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
  data.video={full:false};timer();check(send.at(-1).includes('op=expand'));
  data.video.full=true;timer();now+=4000;timer();check(els.panel.style.display==='none');
  key(39);check(send.some(s=>s.includes('op=next')));key(38);check(els.panel.style.display==='block');
@@ -134,6 +138,16 @@ function cinemaTests(){
  check(!send.some(s=>s.includes('label=Voir')));
  check(els.panel.style.display==='block');
  check(!fs.readFileSync('cinema.js','utf8').includes('Afficher le site'));
+ send=[];Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1&title=Sintel'},X,f=>timer=f,{now:()=>now},true,false,false);
+ function step(list,n){data={list};while(n--)timer()}
+ step([],3);step(['Voir une publicité'],2);step(['Sources'],2);
+ check(send.some(s=>s.endsWith('label=Sources')));
+ step(['Sources','Lecteurs FStream (2)','Lecteurs VO/VOSTFR'],2);
+ check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Lecteurs%20FStream%20(2)'));
+ step(['Sources','Vidzy','Mov'],2);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Vidzy'));
+ step(['Sources','Vidzy','Mov'],12);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
+ data={list:[],video:{full:true,paused:false,time:2}};timer();now+=4000;data.video.time=6;timer();
+ check(els.panel.style.display==='none');
  return count;
 }
 console.log(cinemaTests(),'cinema checks OK');
