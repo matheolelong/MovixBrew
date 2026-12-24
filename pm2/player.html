@@ -1,40 +1,108 @@
 <!doctype html><meta charset="utf-8"><title>Movix sur TV</title>
 <style>body{margin:0;background:#111628;color:white;font:28px Arial}video{width:100%;height:100%;position:fixed;top:0;left:0}#s{position:fixed;left:5%;top:6%;padding:20px;background:#222944}button{font:inherit;padding:12px}</style>
-<video id="v" autoplay playsinline></video><div id="s">Connexion au serveur…</div>
+<video id="v" playsinline></video><div id="s">Connexion au serveur…</div>
 <script src="hls.js"></script><script>
 var v=document.getElementById('v'),s=document.getElementById('s'),started=false;
 function statusText(t){s.style.display='block';s.textContent=t}
 function send(k){var x=new XMLHttpRequest();x.open('POST','key/'+k);x.setRequestHeader('X-Movix-Key','1');x.send()}
-function check(){
- var x=new XMLHttpRequest();x.open('GET','ready');
- x.onload=function(){
- if(x.status===403){statusText('Accès réservé au réseau local.');return}if(x.status!==200){statusText('Serveur indisponible HTTP '+x.status);return}if(x.responseText==='yes'){
-   statusText('OK pour lire en plein écran');if(v.canPlayType('application/vnd.apple.mpegurl')){v.src='live.m3u8';v.play()}
-   else if(window.Hls && Hls.isSupported()){
-    if(window.player)window.player.destroy();
-    var h=window.player=new Hls({liveSyncDurationCount:2,liveMaxLatencyDurationCount:5});
-    h.on(Hls.Events.ERROR,function(_,d){if(d.fatal){started=false;statusText('Erreur '+d.details+' — OK pour réessayer');h.destroy();window.player=null}});
-    h.loadSource('live.m3u8');h.attachMedia(v);h.on(Hls.Events.MANIFEST_PARSED,function(){v.play()})
-   }else statusText('Ce navigateur ne prend pas en charge le flux HLS.')
- }else if(x.responseText!=='wait'){statusText(x.responseText+' — OK pour réessayer')}else{statusText('Démarrage du navigateur sur le serveur…');setTimeout(check,1500)}
- };x.onerror=function(){statusText('Serveur inaccessible');setTimeout(check,3000)};x.send()
+var h=null,mode='',attempt=0,tried={},failed=false,waiting=false,polls=0,reason='';
+function fail(t){
+ failed=true;started=false;waiting=false;attempt++;
+ if(h){h.destroy();h=null}
+ statusText(t+' · OK ou clic pour réessayer');
 }
-v.onplaying=function(){started=true;s.style.display='none'};
-v.onerror=function(){started=false;statusText('Lecture HLS impossible ('+(v.error?v.error.code:'?')+'). OK pour réessayer.')};
-function full(){var f=v.requestFullscreen||v.webkitRequestFullscreen||v.webkitEnterFullscreen;if(f)f.call(v)}
+function playNow(id){
+ function rejected(e){
+  if(id!==attempt||!e||started)return;
+  if(e.name==='NotAllowedError'){waiting=true;statusText('Clique ou appuie sur OK pour lancer la vidéo avec le son.');return}
+  if(e.name!=='AbortError')fallback(id,e.name||'Lecture refusée');
+ }
+ try{var promise=v.play();if(promise&&promise.catch)promise.catch(rejected)}catch(e){rejected(e)}
+}
+function choose(){
+ var mse=false;
+ try{mse=!!(window.Hls&&Hls.isSupported())}catch(ignore){}
+ if(!tried.js&&mse)return 'js';
+ if(!tried.native&&(v.canPlayType('application/vnd.apple.mpegurl')||v.canPlayType('application/x-mpegURL')))return 'native';
+ return '';
+}
+function fallback(id,msg){
+ if(id!==attempt)return;
+ reason+=(reason?' / ':'')+(mode==='js'?'hls.js':'HLS natif')+' : '+msg;
+ startPlayer();
+}
+function startPlayer(){
+ var id=++attempt;
+ mode=choose();started=false;waiting=false;
+ v.onerror=null;v.onplaying=null;
+ if(h){h.destroy();h=null}
+ if(v.removeAttribute){v.removeAttribute('src');v.load()}
+ if(!mode){fail(reason||'HLS non pris en charge ou hls.js indisponible');return}
+ tried[mode]=true;
+ setTimeout(function(){if(id===attempt&&!started&&!waiting)fallback(id,'Délai de lecture dépassé')},25000);
+ statusText('Chargement · '+(mode==='js'?'hls.js':'HLS natif'));
+ v.onplaying=function(){if(id!==attempt)return;started=true;waiting=false;s.style.display='none'};
+ v.onerror=function(){
+  var err=v.error;
+  if(!err||id!==attempt)return;
+  fallback(id,'code '+err.code+' '+(err.message||'').slice(0,120));
+ };
+ try{
+  if(mode==='native'){v.src='live.m3u8';playNow(id);return}
+  h=new Hls({liveSyncDurationCount:2,liveMaxLatencyDurationCount:5,enableWorker:false});
+  h.on(Hls.Events.ERROR,function(_,d){
+   if(id!==attempt||!d.fatal)return;
+   fallback(id,d.details+(d.response&&d.response.code?' HTTP '+d.response.code:''));
+  });
+  h.on(Hls.Events.MANIFEST_PARSED,function(){if(id===attempt)playNow(id)});
+  h.loadSource('live.m3u8');h.attachMedia(v);
+ }catch(e){fallback(id,e.message||'Initialisation impossible')}
+}
+function check(){
+ if(++polls>50){fail('Délai dépassé pendant le démarrage du serveur');return}
+ var x=new XMLHttpRequest();x.open('GET','ready');x.timeout=10000;
+ x.onload=function(){
+  if(x.status!==200){fail('Serveur HTTP '+x.status);return}
+  if(x.responseText==='yes')playlist();
+  else if(x.responseText==='wait'){statusText('Démarrage du navigateur distant…');setTimeout(check,1500)}
+  else fail(x.responseText.slice(0,120));
+ };
+ x.onerror=x.ontimeout=function(){fail('Serveur inaccessible')};x.send();
+}
+function playlist(){
+ var x=new XMLHttpRequest();x.open('GET','live.m3u8');x.timeout=8000;
+ x.onload=function(){
+  if(x.status!==200){fail('live.m3u8 · HTTP '+x.status);return}
+  if(!/^#EXTM3U/.test(x.responseText)){fail('Liste HLS invalide');return}
+  if((x.responseText.match(/^s\d+\.ts\r?$/gm)||[]).length<3){
+   statusText('Préparation des segments vidéo…');setTimeout(check,800);return
+  }
+  startPlayer();
+ };
+ x.onerror=x.ontimeout=function(){fail('Liste HLS inaccessible')};x.send()
+}
+function full(){
+ var f=v.requestFullscreen||v.webkitRequestFullscreen||v.webkitEnterFullscreen;
+ try{var p=f&&f.call(v);if(p&&p.catch)p.catch(function(){})}catch(ignore){}
+}
+function activate(){
+ if(failed){location.reload();return}
+ if(!started&&mode){waiting=false;playNow(attempt)}
+ if(mode)full();
+}
 document.addEventListener('keydown',function(e){
  var k=e.keyCode;if(k===10009||k===8||k===27){e.preventDefault();location.replace('./');return}
- if([13,37,38,39,40,8,10009,415,19,10252,412,417].indexOf(k)<0)return;
+ if([13,37,38,39,40,415,19,10252,412,417].indexOf(k)<0)return;
  e.preventDefault();
- if(k===13&&!started){if(s.textContent.indexOf('Erreur de chargement')===0){location.reload();return}if(v.error||(!window.player&&!v.src))check();else v.play();full();return}
+ if(k===13&&!started){if(!e.repeat)activate();return}
  if(!e.repeat||k>=37&&k<=40)send(k)
 },true);
-document.onclick=function(){v.play();full()};
+document.onclick=activate;
 function begin(){
  var x=new XMLHttpRequest();
  x.open('POST','open'+location.search);x.setRequestHeader('X-Movix-Key','1');
- x.onload=function(){if(x.status===200)check();else if(x.status===409)setTimeout(begin,2000);else statusText('Ouverture impossible. Retour pour revenir au catalogue.')};
- x.onerror=function(){statusText('Serveur inaccessible')};x.send();
+ x.onload=function(){if(x.status===200)check();else if(x.status===409)setTimeout(begin,2000);else fail('Ouverture HTTP '+x.status)};
+ x.timeout=20000;x.onerror=x.ontimeout=function(){fail('Serveur inaccessible')};x.send();
 }
 begin();
 </script>

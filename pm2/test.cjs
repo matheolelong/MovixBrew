@@ -14,8 +14,8 @@ const test=function test(src,html){
  for(let path of ['/../etc/passwd','/s../file.ts','/key/999','/key/13/','/s9.ts.jpg'])check(route(tv,'GET',path,tv)===404)
  for(let native of [true,false]){
  let key,req,played=0,source;let v={canPlayType:()=>native,play(){played++}},s={style:{}},d={getElementById:x=>x==='v'?v:s,addEventListener:(x,h)=>key=h};
- class H{static isSupported(){return true}static Events={ERROR:1,MANIFEST_PARSED:2};loadSource(x){source=x}attachMedia(){}on(k,cb){if(k===2)cb()}}
- Function('document','window','XMLHttpRequest','Hls','location',js)(d,{Hls:H},class{open(m,path){req=path}setRequestHeader(k,v){check(k==='X-Movix-Key'&&v==='1')}send(){this.status=200;this.responseText=req.indexOf('open')===0?'ok':'yes';if(this.onload)this.onload()}},H,{search:"?p=%2Fmovies",replace(){}});
+ class H{static isSupported(){return !native}static Events={ERROR:1,MANIFEST_PARSED:2};loadSource(x){source=x}attachMedia(){}on(k,cb){if(k===2)cb()}}
+ Function('document','window','XMLHttpRequest','Hls','location','setTimeout',js)(d,{Hls:H},class{open(m,path){req=path}setRequestHeader(k,v){check(k==='X-Movix-Key'&&v==='1')}send(){this.status=200;this.responseText=req==='live.m3u8'?'#EXTM3U\ns1.ts\ns2.ts\ns3.ts\n':req.indexOf('open')===0?'ok':'yes';if(this.onload)this.onload()}},H,{search:"?p=%2Fmovies",replace(){}},()=>{});
  check(played===1);check((v.src||source)==='live.m3u8');v.onplaying();
  for(let keyCode of [13,37,38,39,40]){key({keyCode,preventDefault(){}});check(req==='key/'+keyCode)}
  }
@@ -54,3 +54,44 @@ const uiTests=function uiTests(html,code){
  return checks;
 };
 console.log(uiTests(fs.readFileSync('tv.html','utf8'),fs.readFileSync('catalog.cjs','utf8')),'UI checks OK');
+function playbackTests(html){
+ const js=html.split('<script>')[1].split('</script>')[0];
+ let count=0;function check(x){if(!x)throw Error('playback case '+count);count++}
+ for(const test of ['dual','error','native','blocked','403','invalid','early','reload']){
+  let engine,attempts=0,plays=0,reloaded=false,queue=[];
+  const v={canPlayType:()=> 'maybe',play(){plays++;if(test==='blocked'&&plays===1)return {catch:f=>f({name:'NotAllowedError'})}}};
+  const s={style:{}},doc={getElementById:k=>k==='v'?v:s,addEventListener(){}};
+  class Lib{
+   static Events={ERROR:1,MANIFEST_PARSED:2};
+   static isSupported(){return test!=='native'}
+   constructor(){engine=this}
+   on(k,f){this[k]=f} destroy(){} loadSource(){} attachMedia(){this[2]()}
+  }
+  class Request{
+   open(m,path){this.path=path} setRequestHeader(){}
+   send(){
+    this.status=200;this.responseText='yes';
+    if(this.path==='live.m3u8'){
+     attempts++;
+     if(test==='403')this.status=403;
+     this.responseText=test==='invalid'?'<html>':'#EXTM3U\ns1.ts\n'+(test==='early'&&attempts===1?'':'s2.ts\ns3.ts\n')
+    }
+    this.onload();
+   }
+  }
+  Function('document','window','XMLHttpRequest','Hls','location','setTimeout',js)(doc,{Hls:Lib},Request,Lib,{search:'',reload(){reloaded=true}},fn=>queue.push(fn));
+  if(test==='403'||test==='invalid'){check(!plays);check(s.textContent.includes(test==='403'?'403':'invalide'));continue}
+  if(test==='early'){check(!plays);queue.shift()();check(attempts===2)}
+  check(plays===1);
+  if(test==='native'){check(v.src==='live.m3u8');continue}
+  check(engine&&!v.src);
+  if(test==='blocked'){check(s.textContent.includes('Clique'));doc.onclick();check(plays===2);continue}
+  if(test==='error'||test==='reload'){
+   engine[1](null,{fatal:true,details:'manifestLoadError',response:{code:404}});
+   check(v.src==='live.m3u8');check(plays===2);
+   if(test==='reload'){v.error={code:4};v.onerror();check(s.textContent.includes('404')&&s.textContent.includes('code 4'));doc.onclick();check(reloaded)}
+  }
+ }
+ return count;
+}
+console.log(playbackTests(html),'playback checks OK');
