@@ -7,7 +7,7 @@ const buttons = [[0,0],[100,0],[100,100]].map(([left,top],i)=>({
   getAttribute(){},setAttribute(){selected=i},removeAttribute(){},click(){clicked=i}
 }));
 const video={paused:true,currentTime:5,duration:20,play(){this.paused=false},pause(){this.paused=true}};
-let click,observe; function Xhr(){} Xhr.prototype.open=function(m,url){this.url=url}; const context={URL,open:url=>url,XMLHttpRequest:Xhr,fetch:url=>Promise.resolve(url),MutationObserver:class{constructor(fn){observe=fn}observe(){}},innerWidth:1920,innerHeight:1080,getComputedStyle:()=>({}),setTimeout(){},
+let click,observe; function Xhr(){} Xhr.prototype.open=function(m,url){this.url=url}; const context={URL,open:url=>url,XMLHttpRequest:Xhr,fetch:url=>Promise.resolve(url),MutationObserver:class{constructor(fn){observe=fn}observe(){}},innerWidth:1920,innerHeight:1080,getComputedStyle:()=>({}),setTimeout(fn){fn()},
  location:new URL("https://movix.show/"),addEventListener:(type,fn)=>{if(type==="keydown") handler=fn;if(type==="click")click=fn},
  document:{head:{appendChild(){}},createElement:()=>({}),contains:x=>buttons.includes(x),
  querySelector:s=>s==="video"?video:null,querySelectorAll:()=>buttons}};
@@ -43,9 +43,24 @@ const frame={tagName:"IFRAME",nodeType:1,parentNode:{removeChild(){removed++}},q
 observe([{type:"childList",addedNodes:[frame]}]);assert.equal(removed,0);
 frame.getAttribute=()=>"https://popads.net/banner";
 observe([{type:"attributes",target:frame}]);assert.equal(removed,1);
+let count=0;
+const box={textContent:"Une pub et c'est parti ! Une fen\u00eatre pub",querySelector:()=>null};
+const prompt={...buttons[0],textContent:"Voir une publicit\u00e9",parentNode:box,closest:()=>null,click(){count++}};
+buttons.push(prompt);
+function change(){observe([{type:"characterData"}])}
+change();assert.equal(count,0);
+box.textContent="Merci pour ton aide ! Movix reste gratuit.";
+prompt.textContent="Lecture";
+change();change();assert.equal(count,1);
+box.textContent="Lecture";change();assert.equal(count,1);
+box.textContent="Une pub et c'est parti ! Une fen\u00eatre pub";
+prompt.textContent="Voir une publicit\u00e9";
+let closed=0;
+box.querySelector=()=>({...prompt,click(){closed++}});
+change();assert.equal(closed,1);assert.equal(count,1);
 (async()=>{
  await assert.rejects(context.fetch({url:"https://ADS.doubleclick.net/a"}),/blocked/);
  assert.equal(await context.fetch("/api/catalogue"),"/api/catalogue");
  assert.equal(await context.fetch("https://notdoubleclick.net/video"),"https://notdoubleclick.net/video");
- console.log("24 assertions OK");
+ console.log("29 assertions OK");
 })().catch(err=>{console.error(err);process.exitCode=1});

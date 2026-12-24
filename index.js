@@ -68,13 +68,51 @@
     var nodes = node.querySelectorAll("script[src],iframe[src],img[src],source[src],video[src],embed[src]");
     for (var j=0;j<nodes.length;j++) filterResource(nodes[j]);
   }
+  var pending = false, lastPrompt = null, lastStep = "";
+  function visible(el) {
+    var r = el.getBoundingClientRect();
+    return !el.disabled && el.getAttribute("aria-disabled") !== "true" &&
+      r.width > 0 && r.height > 0 && r.left < innerWidth && r.top < innerHeight &&
+      r.left+r.width > 0 && r.top+r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+  }
+  function checkPrompt() {
+    pending = false;
+    var list = document.querySelectorAll("button,[role=button]");
+    for (var i=0;i<list.length;i++) {
+      var btn=list[i], label=(btn.textContent||"").trim().toLowerCase();
+      var play=label==="lecture";
+      if ((!play && label!=="voir une publicit\u00e9") || !visible(btn) || btn.closest("a,form")) continue;
+      var box=btn.parentNode;
+      for(var n=0;box && box!==document.body && n<7;n++,box=box.parentNode) {
+        var text=(box.textContent||"").replace(/\s+/g," ").toLowerCase();
+        if(text.length>800) break;
+        if(play ? !(/merci pour ton aide/.test(text) && /movix reste gratuit/.test(text)) :
+          !(/une pub et c['\u2019]est parti/.test(text) && /fen\u00eatre pub/.test(text))) continue;
+        if(lastPrompt===btn && lastStep===label) return;
+        lastPrompt=btn; lastStep=label;
+        var action=play ? btn : box.querySelector('button[aria-label="Fermer"],button[aria-label="Close"],button[title="Fermer"]');
+        if(action && visible(action) && !action.closest("a,form")) {
+          mark(action);
+          action.click();
+        } else mark(btn);
+        return;
+      }
+    }
+    lastPrompt=null;
+  }
+  function schedulePrompt() {
+    if(pending) return;
+    pending=true;
+    setTimeout(checkPrompt,120);
+  }
   if (window.MutationObserver) {
     new window.MutationObserver(function(records){
+      schedulePrompt();
       records.forEach(function(record){
         if (record.type === "attributes") filterResource(record.target);
-        else for(var j=0;j<record.addedNodes.length;j++) scan(record.addedNodes[j]);
+        else if(record.type==="childList") for(var j=0;j<record.addedNodes.length;j++) scan(record.addedNodes[j]);
       });
-    }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:["src"]});
+    }).observe(document,{subtree:true,childList:true,attributes:true,characterData:true,attributeFilter:["src","disabled","aria-disabled","hidden"]});
     if (document.documentElement) scan(document.documentElement);
   }
   var active, edit = false, previous = location.href, depth = 0;
@@ -145,6 +183,7 @@
     document.head.appendChild(css);
     window.addEventListener("keydown",key,true);
     move(40);
+    schedulePrompt();
     setTimeout(function(){if(!active || !document.contains(active)) move(40);},1800);
   }
   if (document.readyState==="loading" || !document.head) document.addEventListener("DOMContentLoaded",start);
