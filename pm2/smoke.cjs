@@ -11,6 +11,15 @@ const fs=require('node:fs');
   await page.setContent('<button onclick="this.remove()">Lecture</button><iframe style="width:640px;height:360px" srcdoc="<video muted autoplay style=width:640px;height:360px></video>"></iframe>');
   const frame=page.frames()[1];
   await frame.evaluate(()=>{
+   const b=document.createElement('button');b.textContent='Lecture';
+   b.onclick=()=>b.remove();document.body.prepend(b)
+  });
+  const pending=await control(page,'state');
+  assert(pending.pending&&!pending.video,'expected video without metadata');
+  const advance=await control(page,'advance');
+  assert(advance.clicked&&advance.stage==='iframe-pointer','missing iframe play gesture');
+  assert.equal(await frame.locator('button').count(),0);
+  await frame.evaluate(()=>{
    const c=document.createElement('canvas'),ctx=c.getContext('2d');
    setInterval(()=>{ctx.fillStyle='rgb('+Math.floor(performance.now()/20)%255+',50,0)';ctx.fillRect(0,0,300,150)},50);
    document.querySelector('video').srcObject=c.captureStream(20);

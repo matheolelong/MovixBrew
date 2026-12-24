@@ -34,7 +34,7 @@ async function run(){
      const response=await page.request.fetch(local+path,{method:req.method(),headers:{'X-Movix-Peer':addr,'Origin':origin,'X-Movix-Key':req.headers()['x-movix-key']||''},maxRedirects:0});
      if(u.pathname==='/control'&&response.ok()){
       const op=u.searchParams.get('op'),d=await response.json();
-      const log=JSON.stringify([op,u.searchParams.get('label'),d.list,d.clicked,!!d.video,d.video?.full]);
+      const log=JSON.stringify([op,u.searchParams.get('label'),d.list,d.clicked,d.stage,d.pending,!!d.video,d.video?.full]);
       if(log!==previous)console.log(id,log);
       previous=log;
       if(op==='state'){

@@ -32,6 +32,7 @@
   site=false;menu=true;locked=true;index=0;expanded=false;showAt=0;
   request('menu','',function(){});paint()
  }
+ function readerKey(name){return group+'|'+name.replace(/\s+En cours$/i,'')}
  function chooseItem(name){
   if(name==='Relancer'){location.reload();return}
   ticks=0;nextTry=0;stalled=0;progress=-1;
@@ -39,7 +40,7 @@
    showAt=0;locked=false;expanded=false;poll();return
   }
   if(/^sources?\b/i.test(name)){opens++;group=''}
-  else {attempted.push((/^lecteurs?\s+[^0-9]/i.test(name)?'':group)+'|'+name);if(/^lecteurs?\s+[^0-9]/i.test(name)){group=name;opens=0}}
+  else {attempted.push(/^lecteurs?\s+[^0-9]/i.test(name)?'|'+name:readerKey(name));if(/^lecteurs?\s+[^0-9]/i.test(name)){group=name;opens=0}}
   locked=true;note.textContent='Ouverture de '+name+'…';
   request('select',name,function(d){
    if(!d){locked=false;note.textContent='Choix indisponible. Essaie un autre lecteur.';return}
@@ -60,15 +61,21 @@
     }
     var root=labels.filter(function(n){return /^sources?\b/i.test(n)})[0];
     var folders=labels.filter(function(n){return /^lecteurs?\s+[^0-9]/i.test(n)});
-    var readers=labels.filter(function(n){return /^(vidzy|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)});
-    var fresh=readers.filter(function(n){return attempted.indexOf(group+'|'+n)<0});
+    var readers=labels.filter(function(n){return /^(vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)});
+    var current=readers.filter(function(n){return /\bEn cours$/i.test(n)})[0];
+    if(current&&attempted.indexOf(readerKey(current))<0)attempted.push(readerKey(current));
+    var fresh=readers.filter(function(n){return attempted.indexOf(readerKey(n))<0});
     var groups=folders.filter(function(n){return attempted.indexOf('|'+n)<0&&attempted.indexOf(group+'|'+n)<0});
-    if(!media&&attempted.length<10){
+    if(!media&&ticks<=10&&ticks%3===1){
+     request('advance','',function(){});
+    }
+    var loading=(d.pending||current)&&ticks<12;
+    if(!media&&!loading&&attempted.length<10){
      if(ticks>=2&&groups.length&&!readers.length&&(!group||ticks>=7)){chooseItem(groups[0]);return}
-     if(ticks>=2&&group&&fresh.length&&attempted.indexOf(group+'|'+fresh[0])<0&&!readers.some(function(n){return attempted.indexOf(group+'|'+n)>=0})){chooseItem(fresh[0]);return}
+     if(ticks>=2&&group&&fresh.length&&!readers.some(function(n){return attempted.indexOf(readerKey(n))>=0})){chooseItem(fresh[0]);return}
      if(root&&!folders.length&&!readers.length&&opens<3&&ticks>=(group||attempted.length?10:2)){chooseItem(root);return}
     }
-    if(!media&&ticks<=9&&ticks%3===1&&!folders.length)request('advance','',function(){});
+    
     if((!media&&ticks>=12||media&&!media.full&&ticks>=13||stalled>=14)&&ticks>=nextTry){
      var other=fresh.concat(groups);
      if(other.length&&attempted.length<10){menu=true;chooseItem(other[0]);return}

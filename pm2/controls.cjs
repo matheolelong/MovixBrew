@@ -3,9 +3,9 @@
 function choices(pick){
  const result=[];
  for(const node of document.querySelectorAll('button,[role="button"],[role="option"],[role="menuitem"],[role="tab"],[role="combobox"],summary')){
-  const label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim();
+  const label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim().replace(/^Default\s*[-–—]\s*/i,'');
   if(!label||label.length>65||node.disabled||!node.getClientRects().length||getComputedStyle(node).visibility==='hidden')continue;
-  if(!/^(?:(?:choisir |changer (?:de )?)?(?:lecteurs?|sources?|serveurs?|langues?)\b|(?:vidzy|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|vf|vff|vo|vostfr)\b|lecture$|voir une publicité$|lancer la lecture$)/i.test(label)||/vip|extension|abonnement|premium|télécharger/i.test(label))continue;
+  if(!/^(?:(?:choisir |changer (?:de )?)?(?:lecteurs?|sources?|serveurs?|langues?)\b|(?:vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|vf|vff|vo|vostfr)\b|lecture$|voir une publicité$|lancer la lecture$)/i.test(label)||/vip|extension|abonnement|premium|télécharger/i.test(label))continue;
   if(result.includes(label))continue;
   if(pick===label){node.click();return true}
   result.push(label);
@@ -16,9 +16,10 @@ function choices(pick){
 function videoState(action){
  const v=Array.from(document.querySelectorAll('video')).filter(el=>{
   const r=el.getBoundingClientRect();
-  return r.width>=240&&r.height>=120&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(el).visibility!=='hidden'&&el.readyState>=1;
+  return r.width>=240&&r.height>=120&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(el).visibility!=='hidden';
  }).sort((a,b)=>b.clientWidth-a.clientWidth)[0];
  if(!v)return null;
+ if(v.readyState===0)return {pending:true};
  if(action==='play'&&v.paused)v.play().catch(()=>{});
  if(action==='pause')v.pause();
  if(action==='toggle'){if(v.paused)v.play().catch(()=>{});else v.pause()}
@@ -59,19 +60,32 @@ async function control(page,action,label){
    return '';
   });
   if(prompt&&list.includes(prompt))return {clicked:await page.evaluate(choices,prompt)};
+  // A real pointer gesture may be required before the frame loads metadata.
+  for(const frame of page.frames()){
+   if(!frame.parentFrame())continue;
+   try{
+    if(!await frame.evaluate(()=>Array.from(document.querySelectorAll('video')).some(v=>v.readyState===0&&v.clientWidth>=240)))continue;
+    const play=frame.getByRole('button',{name:/^(?:▶️?\s*)?(lecture|play( video)?|lancer la lecture|lire la vidéo)$/i}).first();
+    if(await play.isVisible()&&!await play.evaluate(b=>!!b.closest('a,form'))){
+     await play.click({timeout:950});
+     return {clicked:true,stage:'iframe-pointer'};
+    }
+   }catch{}
+  }
   for(const frame of page.frames()){
    const clicked=await frame.evaluate(()=>{
     for(const b of document.querySelectorAll('button,[role=button],.vjs-big-play-button,.jw-icon-display')){
-     const t=(b.getAttribute('aria-label')||b.title||b.innerText||'').trim();
+     const t=(b.getAttribute('aria-label')||b.title||b.innerText||'').trim().replace(/^[^a-z]+/i,'');
      if(!b.getClientRects().length||b.closest('a,form')||b.disabled)continue;
      if(/^(play( video)?|lecture|lancer la lecture|regarder maintenant|lire la vidéo)$/i.test(t)||b.matches('.vjs-big-play-button,.jw-icon-display')){b.click();return true}
     }
     return false;
    }).catch(()=>false);
-   if(clicked)return {clicked:true};
+   if(clicked)return {clicked:true,stage:frame.parentFrame()?'iframe':'page'};
   }
   return {clicked:false};
  }
+ let pending=false;
  for(const frame of page.frames()){
   try{
    if(frame.parentFrame()){
@@ -80,6 +94,7 @@ async function control(page,action,label){
     if(!box||box.width<240||box.height<120||box.y+box.height<0||box.y>720)continue;
    }
    const video=await frame.evaluate(videoState,action);
+   if(video?.pending){pending=true;continue}
    if(video&&frame.parentFrame()){
     for(let child=frame;child.parentFrame();child=child.parentFrame()){
      const host=await child.frameElement();
@@ -97,6 +112,6 @@ async function control(page,action,label){
    if(video)return {list,video};
   }catch{}
  }
- return {list};
+ return {list,pending};
 }
 module.exports={choices,videoState,control};
