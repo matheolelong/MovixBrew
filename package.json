@@ -1,10 +1,9 @@
 {
   "name": "movix-salon",
-  "version": "0.4.0",
-  "packageType": "mods",
+  "version": "0.4.1",
+  "packageType": "app",
   "appName": "Movix Salon",
-  "websiteURL": "https://matheolelong.ddns.net:8081/movix/",
-  "main": "remote.js",
-  "description": "Catalogue TV et lecteur hébergés sur votre serveur Debian.",
+  "appPath": "salon.html",
+  "description": "Diagnostic réseau et accès à Movix sur le réseau local.",
   "keys": []
 }

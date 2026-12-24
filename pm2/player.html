@@ -8,7 +8,7 @@ function send(k){var x=new XMLHttpRequest();x.open('POST','key/'+k);x.setRequest
 function check(){
  var x=new XMLHttpRequest();x.open('GET','ready');
  x.onload=function(){
- if(x.status===403){statusText('Accès limité à la TV. Vérifie son adresse IP.');return}if(x.status!==200){statusText('Serveur indisponible HTTP '+x.status);return}if(x.responseText==='yes'){
+ if(x.status===403){statusText('Accès réservé au réseau local.');return}if(x.status!==200){statusText('Serveur indisponible HTTP '+x.status);return}if(x.responseText==='yes'){
    statusText('OK pour lire en plein écran');if(v.canPlayType('application/vnd.apple.mpegurl')){v.src='live.m3u8';v.play()}
    else if(window.Hls && Hls.isSupported()){
     if(window.player)window.player.destroy();

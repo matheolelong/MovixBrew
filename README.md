@@ -1,9 +1,7 @@
-# Movix Salon 0.4.0
+# Movix Salon 0.4.1
 
-Cette branche contient deux composants. TizenBrew lit le package.json à la racine et lance le site HTTPS. Debian utilise exclusivement le dossier pm2. Les données de catalogue et le lecteur HLS nécessitent un serveur opérationnel.
+Le module GitHub matheolelong/MovixBrew@salon utilise maintenant le type app. TizenBrew sert salon.html localement. Le lanceur affiche son état avant la première requête à Debian. Il ouvre automatiquement le site HTTPS quand le test réussit. Le sous-réseau autorisé se configure sur Debian dans lan.conf et Caddy.
 
-1. Lire pm2/INSTALLATION.md puis déployer pm2 sur Debian. Les commandes npm et PM2 s'exécutent dans le dossier déployé, jamais à la racine.
-2. Sur le réseau local de la TV, vérifier le DNS du domaine, le certificat et le passage du port 8081. Caddy doit voir la véritable IP locale de la TV.
-3. Dans TizenBrew, choisir GitHub et ajouter matheolelong/MovixBrew@salon. L'ancien module @main reste indépendant.
+Pour une mise à jour depuis la version 0.4.0, lire pm2/MISE-A-JOUR.md. Pour une première installation, lire pm2/INSTALLATION.md. Le serveur PM2 est dans pm2/. La branche main est indépendante.
 
-Le chargement du site, le plein écran, la lecture HLS et les touches multimédia n'ont pas encore été validés sur un modèle de 2017. Le navigateur Internet de la TV peut aussi ouvrir l'adresse indiquée par websiteURL. N'exposez pas la capture du navigateur au public.
+Tous les appareils autorisés partagent le même navigateur et peuvent contrôler la lecture. Ne partagez ce réseau qu'avec des appareils de confiance. La liste et l'historique restent locaux à chaque navigateur et origine. Ne saisissez pas de données sensibles dans le navigateur partagé.

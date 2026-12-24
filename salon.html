@@ -1,0 +1,31 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Movix Salon</title>
+<style>body{background:#10121f;color:#fafafa;font:28px Arial;padding:9vh 7vw}b{color:#ff6379;letter-spacing:4px}h1{font-size:64px;margin:6vh 0 3vh}p{color:#ccd1de}a{display:inline-block;color:white;background:#2c3247;text-decoration:none;padding:22px;margin:14px 14px 14px 0;border-radius:12px}a:focus{background:white;color:#10121f;outline:5px solid #ff6379}small{display:block;color:#aab2ca;margin-top:3vh}</style></head>
+<body><b>MOVIX · SALON 0.4.1</b>
+<h1>Connexion au serveur</h1>
+<p id="status">Menu chargé. Vérification du réseau…</p>
+<a id="web" href="https://matheolelong.ddns.net:8081/movix/">Ouvrir en HTTPS</a>
+<a id="again" href="salon.html">Réessayer</a>
+<small>← → Choisir · OK Ouvrir<br><br>Si la connexion échoue, vérifie la version du serveur et le DNS local.</small>
+<script>
+(function(){
+var links=document.links,i=0,status=document.getElementById('status'),manual=false;
+function select(n){i=(n+links.length)%links.length;links[i].focus()}
+select(0);
+document.addEventListener('keydown',function(e){
+ var k=e.keyCode;
+ if(k===37||k===39||k===13){e.preventDefault();manual=true;if(k===13)location.href=links[i].href;else select(i+(k===37?-1:1))}
+});
+function test(n,done){
+ var x=new XMLHttpRequest(),ended=false;
+ function finish(ok){if(ended)return;ended=true;done(ok)}
+ x.onload=function(){finish(x.status===200&&x.responseText.indexOf('Movix Salon 0.4.1')>=0)};
+ x.onerror=x.ontimeout=function(){finish(false)};
+ try{x.open('GET',links[n].href);x.timeout=6000;x.send()}catch(e){finish(false)}
+}
+test(0,function(ok){
+ if(ok){status.textContent='HTTPS disponible. Ouverture du catalogue…';if(!manual)location.replace(links[0].href);else status.textContent='HTTPS disponible.';return}
+ status.textContent='HTTPS non confirmé. Vérifie le serveur 0.4.1, le réseau et le certificat.';
+ if(!manual)select(1);
+});
+}());
+</script></body></html>

@@ -3,10 +3,13 @@ const src=fs.readFileSync('server.cjs','utf8'),html=fs.readFileSync('player.html
 const test=function test(src,html){
  const js=html.split('<script>')[1].split('</script>')[0];
  Function(src);Function(js);
- let route=Function('dir',src.slice(src.indexOf('function route'),src.indexOf('let browser'))+'return route')('/tmp/movix/');
+ let rawRoute=Function('dir',src.slice(src.indexOf('function route'),src.indexOf('let browser'))+'return route')('/tmp/movix/');
+ const route=(ip,m,p)=>rawRoute(ip,m,p,'192.0.2.');
  let count=0;function check(x){if(!x)throw Error('case '+count);count++}
- let tv='192.168.5.50'
- for(let path of ['/','/ready','/live.m3u8','/hls.js','/s1234567.ts']){check(typeof route(tv,'GET',path,tv)==='string');check(route('192.168.5.52','GET',path,tv)===403);check(route(tv,'POST',path,tv)===405)}
+ for(let n=0;n<256;n++)check(route('192.0.2.'+n,'GET','/')==='tv.html');
+ for(let ip of ['198.51.100.50','198.51.100.1','192.0.2.256','192.0.2.10, 8.8.8.8','192.0.2.01','127.0.0.1','::1','203.0.113.1','10.1.1.1',null])check(route(ip,'GET','/')===403);
+ let tv='192.0.2.50'
+ for(let path of ['/','/ready','/live.m3u8','/hls.js','/s1234567.ts']){check(typeof route(tv,'GET',path,tv)==='string');check(typeof route('192.0.2.52','GET',path)==='string');check(route(tv,'POST',path,tv)===405)}
  for(let k of [13,37,38,39,40,8,10009,415,19,10252,412,417]){check(route(tv,'POST','/key/'+k,tv)==='key');check(route(tv,'GET','/key/'+k,tv)===404)}
  for(let path of ['/../etc/passwd','/s../file.ts','/key/999','/key/13/','/s9.ts.jpg'])check(route(tv,'GET',path,tv)===404)
  for(let native of [true,false]){
@@ -37,7 +40,7 @@ const uiTests=function uiTests(html,code){
  const doc={getElementById:k=>els[k],createElement:t=>new El(t),addEventListener:(k,fn)=>down=fn};
  const list=Array.from({length:15},(_,i)=>({title:'Titre '+i,path:(i===1?'/tv/':'/movie/')+(100+i),group:i<10?'Jour':'Soir',img:'https://image.tmdb.org/t/p/w342/demo.jpg'}));
  class X{open(m,path){this.path=path;calls.push(path)}send(){this.status=200;this.responseText=JSON.stringify(/%2F(movie|tv)%2F/.test(this.path)?{desc:'Résumé',genres:'Action',episodes:['1. Premier','2. Deuxième']}:list);this.onload()}}
- const run=()=>Function('document','localStorage','location','XMLHttpRequest',html.split('<script>')[1].split('</script>')[0])(doc,{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},loc,X);
+ const run=()=>Function('document','localStorage','location','XMLHttpRequest',html.split('<script>').pop().split('</script>')[0])(doc,{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},loc,X);
  const key=(...ks)=>ks.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  run();ok(active.preview);ok(els.art.style.backgroundImage.includes('image/demo.jpg'));
  key(13);ok(active.textContent.includes('Regarder'));key(39,39,13);ok(active.textContent.includes('✓'));

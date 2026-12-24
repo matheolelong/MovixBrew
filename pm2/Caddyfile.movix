@@ -3,8 +3,8 @@ handle /movix {
     redir /movix/ 308
 }
 handle_path /movix/* {
-    @outside not remote_ip 192.168.5.50
-    respond @outside 403
+    @outside not remote_ip LAN_CIDR
+    respond @outside "Movix Salon : acces reserve au reseau local. Verifiez le DNS local." 403
     header {
         X-Robots-Tag "noindex, nofollow, noarchive"
         Cache-Control "no-store"

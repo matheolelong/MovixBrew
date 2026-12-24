@@ -19,7 +19,8 @@ input{width:53vw;border-radius:.45vw;background:#292c38;padding:1vw;margin:1vw 1
 #detail{height:48vh;max-width:80vw}#detail p{-webkit-line-clamp:4}.grid{display:flex;flex-wrap:wrap}.grid .btn{width:21.5vw;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:1.2vw}
 footer{position:fixed;bottom:2.1vh;left:4.5vw;color:#aaaebb;font-size:1.01vw}
 </style></head>
-<body><div id="art"></div><header id="nav"></header><main id="main"></main><footer id="hint"></footer>
+<body><div id="boot" style="position:fixed;top:15%;left:5%;z-index:10;background:#171b28;padding:24px;color:white;font:28px Arial">Movix Salon 0.4.1 · Démarrage…</div>
+<script>window.addEventListener('error',function(e){if(!e.message)return;var b=document.getElementById('boot');if(b){b.style.display='block';b.textContent='Movix · '+e.message+' (ligne '+e.lineno+')'}});</script><div id="art"></div><header id="nav"></header><main id="main"></main><footer id="hint"></footer>
 <script>
 (function(){
 "use strict";
@@ -169,6 +170,6 @@ document.addEventListener('keydown',function(e){
 });
 var state=get('state',null);put('state',null);
 if(state){page=state.page;query=state.query;pos=state.pos;group=state.group;panel=state.panel;current=state.current}
-if(current)detail();else load()
+if(current)detail();else load();var boot=document.getElementById("boot");if(boot)boot.style.display="none"
 }());
 </script></body></html>

@@ -5,12 +5,15 @@ const catalog=require('./catalog.cjs'),readCatalog=catalog.create(chromium);
 let target='/',intent='',opening=false;
 process.chdir(__dirname);
 const origin='https://matheolelong.ddns.net:8081';
+const cidr=fs.readFileSync('lan.conf','utf8').trim();
+if(!cidr.endsWith('.0/24')||require('node:net').isIP(cidr.slice(0,-3))!==4||! /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(cidr))throw Error('lan.conf: private IPv4 /24 required');
+const prefix=cidr.slice(0,-4);
 const port=Number(process.env.PORT||8791);
 const dir=process.env.MOVIX_RUN+'/';
 if(!process.env.MOVIX_RUN||!process.env.DISPLAY)throw Error('Use start.sh');
 const keys={13:'Enter',37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',415:'MediaPlayPause',19:'MediaPlayPause',10252:'MediaPlayPause',412:'MediaTrackPrevious',417:'MediaTrackNext'};
-function route(ip,method,path,allowed){
- if(!allowed||ip!==allowed)return 403;
+function route(ip,method,path,prefix){
+ if(typeof ip!=='string'||!prefix||!ip.startsWith(prefix)||!/^(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])$/.test(ip.slice(prefix.length)))return 403;
  if(method==='POST' && /^\/key\/(13|37|38|39|40|8|10009|415|19|10252|412|417)$/.test(path))return 'key';
  if(method==='POST'&&path==='/open')return 'open';
  if(method!=='GET'&&method!=='HEAD')return 405;
@@ -86,12 +89,14 @@ async function command(k){
 }
 const types={html:'text/html; charset=utf-8',js:'application/javascript',ts:'video/mp2t',m3u8:'application/vnd.apple.mpegurl'};
 http.createServer((req,res)=>{
- const path=req.url.split('?')[0],r=route(req.headers['x-movix-peer'],req.method,path,process.env.TV_IP||'192.168.5.50');
+ const path=req.url.split('?')[0],r=route(req.headers['x-movix-peer'],req.method,path,prefix);
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Frame-Options','DENY');
  function done(code,data){res.statusCode=code;res.end(data)}
- if(typeof r==='number')return done(r);
- if(req.headers.origin && req.headers.origin!==origin)return done(403);
+ if(typeof r==='number')return done(r,r===403?'Movix : acces reserve au reseau local.':'Requete invalide');
+ if(r==='tv.html' && req.method==='GET' && req.headers.origin==='http://127.0.0.1:8081'){
+   res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:8081');
+ }else if(req.headers.origin && req.headers.origin!==origin)return done(403,'Origine refusee');
  const params=new URL(req.url,'http://localhost').searchParams;
  if(r==='image'){
    const size=params.get('large')==='1'?'w780':'w342';
