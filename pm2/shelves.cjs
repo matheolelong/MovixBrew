@@ -33,6 +33,6 @@ function create(read,fs,clock=Date.now){
   return Promise.resolve(hit.rows)
  }
  async function warm(){for(const p of sections)await get(p,'').catch(()=>{})}
- return {get,warm}
+ return {get,warm,peek:p=>data.get(p)?.rows}
 }
 module.exports={create};

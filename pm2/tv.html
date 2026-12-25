@@ -69,7 +69,21 @@ function clear(){
  var now=new Date();make(nav,'time',now.getHours()+':'+('0'+now.getMinutes()).slice(-2));
  hint.textContent='← →  Parcourir　　　 ↑ ↓  Changer de ligne　　　 OK  Choisir　　　 Retour';
 }
-var inflight={};
+var inflight={},initial=/*INITIAL_ROWS*/null;
+if(initial&&initial.length)cache['/?']={time:Date.now(),data:initial}
+function available(p){
+ var key=p+'?',hit=cache[key]||get('visual2'+key,null);
+ return hit&&Array.isArray(hit.data)?hit.data:[]
+}
+function previewSection(){
+ if(page>2)return [];
+ var source=page===0?available('/movies').concat(available('/tv-shows')):available('/');
+ var seen={};
+ return source.filter(function(m){
+  if(!m.img||seen[m.path]||page===1&&m.path.indexOf('/movie/')!==0||page===2&&m.path.indexOf('/tv/')!==0)return false;
+  seen[m.path]=true;return true
+ }).map(function(m){return {path:m.path,img:m.img,title:m.title,year:m.year,score:m.score,desc:m.desc,group:'À découvrir'}})
+}
 function fetchData(p,q,cb){
  var id=version,key=p+'?'+q;
  var hit=cache[key]||(!q&&get('visual2'+key,null));
@@ -92,7 +106,7 @@ function fetchData(p,q,cb){
  }
  var x=new XMLHttpRequest();x.open('GET','catalog?p='+encodeURIComponent(p)+'&q='+encodeURIComponent(q));x.timeout=45000;
  x.onerror=x.ontimeout=function(){finish(null)};
- x.onload=function(){var data=null;try{if(x.status===200)data=JSON.parse(x.responseText)}catch(e){}finish(data)};
+ x.onload=function(){var data=null;try{if(x.status===200)data=JSON.parse(x.responseText);else if(x.status===503)data=false}catch(e){}finish(data)};
  x.send()
 }
 var artId=0;
@@ -140,6 +154,14 @@ function load(){
  if(page===4){form();if(!query){focus(1,0);return}}
  if(page===7){explore();return}
  if(page===5||page===6){fill(get(page===5?'list':'recent',[]));return}
+ var preview=available(paths[page]).length?[]:previewSection();
+ if(preview.length){
+  fill(preview);
+  var stamp=version,firstFocus=selected;
+  fetchData(paths[page],'',function(data){
+   if(data&&data.length&&stamp===version&&selected===firstFocus&&pos===0)fill(data)
+  });return
+ }
  make(main,'h2','Chargement du catalogue…');focus(0,page);
  fetchData(paths[page],page===4?query:'',function(data){if(id===version)fill(data)})
 }
@@ -149,7 +171,7 @@ function fill(data){
  if(!last||last.name!==name){last={name:name,list:[]};groups.push(last)}last.list.push(m)});
  if(!groups.length){
  clear();if(page===4)form();
- make(main,'h2',!data?'Catalogue inaccessible':page===5?'Ta liste est vide':page===6?'Aucun titre récent':'Aucun titre trouvé');
+ make(main,'h2',data===false?'Movix demande une vérification de sécurité':!data?'Catalogue inaccessible':page===5?'Ta liste est vide':page===6?'Aucun titre récent':'Aucun titre trouvé');
  button(main,page===4?2:1,'Réessayer',load,'btn');button(main,page===4?2:1,'Ouvrir Movix',function(){play(paths[page]||'/')},'btn');
  focus(page===4?1:0,page===4?0:page);return
  }

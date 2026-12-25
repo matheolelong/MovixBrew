@@ -63,6 +63,9 @@ function create(chromium){
     await tab.goto(url,{waitUntil:'domcontentloaded',timeout:25000});
     const detail=identify(p)==='detail';
     await tab.waitForSelector(detail?'h1':'a[href^="/movie/"],a[href^="/tv/"]',{state:'attached',timeout:10000}).catch(()=>{});
+    if(await tab.evaluate(()=>/vérification de sécurité en cours/i.test(document.body.innerText))){
+     throw Object.assign(Error('Catalogue indisponible'),{name:'CatalogueVerification'})
+    }
     const sampled=new Map();
     function merge(rows){
      for(const m of rows){

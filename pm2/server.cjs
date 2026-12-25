@@ -148,7 +148,7 @@ http.createServer((req,res)=>{
    const p=params.get('p')||'/',q=params.get('q')||'';
    if(!catalog.valid(p)||q.length>90||p.startsWith('/watch/'))return done(400);
    res.setHeader('Content-Type','application/json; charset=utf-8');
-   readCatalog(p,q).then(data=>done(200,JSON.stringify(data))).catch(err=>{console.warn('Catalogue',err.name);done(502,'{}')});
+   readCatalog(p,q).then(data=>done(200,JSON.stringify(data))).catch(err=>{console.warn('Catalogue',err.name);done(err.name==='CatalogueVerification'?503:502,'{}')});
    return;
  }
  if(r==='media'){
@@ -233,6 +233,10 @@ http.createServer((req,res)=>{
  fs.readFile(r,(err,data)=>{
  if(err)return done(404);
  res.setHeader('Content-Type',types[r.split('.').pop()]);
+ if(r==='tv.html'){
+  const first=shelves.peek('/');
+  if(first)data=Buffer.from(data.toString().replace('/*INITIAL_ROWS*/null',()=>JSON.stringify(first).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')));
+ }
  res.setHeader('Content-Length',data.length);done(200,data)
  })
 }).listen(port,'127.0.0.1',()=>console.log('Movix ready on loopback',port));
