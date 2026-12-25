@@ -5,6 +5,26 @@ on:
 permissions:
   contents: read
 jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: pm2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils xvfb xauth
+          npm install --ignore-scripts --no-audit --no-fund
+          echo '192.168.241.0/24' > lan.conf
+          google-chrome --version
+          sed -i 's|/usr/bin/chromium|/usr/bin/google-chrome|g' catalog.cjs server.cjs smoke.cjs live.cjs
+      - run: node smoke.cjs
+      - if: always()
+        run: TEST_PREPARE=1 node live.cjs 45745 45745 10378 10331 653
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 14
@@ -22,7 +42,3 @@ jobs:
           docker exec salon node test.cjs
           docker exec salon node cache-test.cjs
           docker stop salon
-      - name: Chromium
-        run: docker run --rm --shm-size=1g salon-test node smoke.cjs
-      - name: Playback
-        run: docker run --rm --shm-size=1g -e TEST_PREPARE=1 salon-test node live.cjs 45745 45745 10378 10331 653
