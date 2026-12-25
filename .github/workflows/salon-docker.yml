@@ -1,0 +1,28 @@
+name: Salon Docker tests
+on:
+  push:
+    branches: [salon-docker-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t salon-test -f pm2/Dockerfile.test pm2
+      - name: Serve and verify loopback
+        run: |
+          docker run -d --name salon --shm-size=1g salon-test
+          sleep 4
+          docker logs salon
+          docker exec salon node -e "fetch('http://127.0.0.1:8791/',{headers:{'X-Movix-Peer':'192.168.241.2'}}).then(async r=>{if(!r.ok||!(await r.text()).includes('Movix Salon'))process.exit(1);console.log('Salon HTTP',r.status)})"
+          docker exec salon node test.cjs
+          docker exec salon node cache-test.cjs
+          docker stop salon
+      - name: Chromium
+        run: docker run --rm --shm-size=1g salon-test node smoke.cjs
+      - name: Playback
+        run: docker run --rm --shm-size=1g -e TEST_PREPARE=1 salon-test node live.cjs 45745 45745 10378 10331 653
