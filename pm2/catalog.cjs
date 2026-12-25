@@ -120,8 +120,11 @@ function create(chromium){
      timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);
    }
  }
- return (p,q='')=>{const hit=cache.get(base+p+(p==='/search'?'?q='+encodeURIComponent(q):''));
+ const pending=new Map();
+ return (p,q='')=>{const key=p+'?'+q;
+ if(pending.has(key))return pending.get(key);
+ const hit=cache.get(base+p+(p==='/search'?'?q='+encodeURIComponent(q):''));
  if(hit&&hit.until>Date.now())return Promise.resolve(hit.data);
- const job=chain.then(()=>read(p,q));chain=job.catch(()=>{});return job};
+ const job=chain.then(()=>read(p,q)).finally(()=>pending.delete(key));pending.set(key,job);chain=job.catch(()=>{});return job};
 }
 module.exports={valid,identify,collect,create,base};

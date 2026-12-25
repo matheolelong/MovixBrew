@@ -15,16 +15,23 @@ function safe(url){
  if(u.protocol!=='https:'||u.port||u.username||u.password||!u.hostname.includes('.')||u.href.length>8192)throw Error('origin');
  return u;
 }
-async function upstream(url,range,signal){
+async function upstream(url,range,signal,hops=0){
  const u=safe(url);
  const {address}=await dns.lookup(u.hostname,{family:4});
  if(!publicIP(address))throw Error('origin');
- return new Promise((resolve,reject)=>{
+ const response=await new Promise((resolve,reject)=>{
   const req=https.get(u,{agent:false,family:4,lookup:(_,opts,cb)=>cb(null,address,4),
    signal,headers:range?{Range:range}:{}},resolve);
   req.setTimeout(15000,()=>req.destroy(Error('timeout')));
   req.on('error',reject);
  });
+ if([301,302,303,307,308].includes(response.statusCode)&&response.headers.location){
+  response.destroy();
+  if(hops>=3)throw Error('redirect limit');
+  return upstream(new URL(response.headers.location,u).href,range,signal,hops+1);
+ }
+ response.finalURL=u.href;
+ return response;
 }
 function rewrite(body,link){
  if(!body.trimStart().startsWith('#EXTM3U')||/#EXT-X-(?:SESSION-)?KEY:|#EXT-X-CONTENT-STEERING:/i.test(body))throw Error('unsupported playlist');
@@ -37,7 +44,7 @@ function rewrite(body,link){
 }
 function create(page){
  const errors=new WeakMap(),manifests=new WeakMap(),urls=new Map(),ids=new Map();
- page.on('response',response=>{
+ if(page)page.on('response',response=>{
   try{
    const kind=response.request().resourceType();
    if(kind==='document'||kind==='media'){
@@ -91,7 +98,7 @@ function create(page){
    if(id.endsWith('.m3u8')||mime.includes('mpegurl')){
     let body='';r.setEncoding('utf8');
     for await(const part of r){body+=part;if(body.length>1500000)throw Error('playlist limit')}
-    const out=rewrite(body,uri=>register(new URL(uri,url).href));
+    const out=rewrite(body,uri=>register(new URL(uri,r.finalURL).href));
     res.setHeader('Content-Type','application/vnd.apple.mpegurl');res.end(out);return;
    }
    if(!/^(video\/(mp4|mp2t|webm|iso.segment)|audio\/(aac|mp4|mpeg)|application\/octet-stream|text\/vtt)$/.test(mime))throw Error('unsupported media type');
@@ -102,6 +109,9 @@ function create(page){
    await pipeline(r,res);
   }finally{r.destroy()}
  }
- return {serve,source,error:frame=>errors.get(frame),reset(){for(const frame of page.frames()){errors.delete(frame);manifests.delete(frame)}urls.clear();ids.clear()}};
+ return {serve,source,
+  exportSource(path){const url=urls.get(path.slice(6));return url?{url,hls:path.endsWith('.m3u8')}:null},
+  restore({url,hls}){return {path:'media/'+register(url,hls),hls,cached:true}},
+  error:frame=>errors.get(frame),reset(){for(const frame of page?.frames()||[]){errors.delete(frame);manifests.delete(frame)}urls.clear();ids.clear()}};
 }
 module.exports={create,publicIP,rewrite};

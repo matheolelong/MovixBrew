@@ -111,6 +111,7 @@ function cinemaTests(){
  check(choose().includes('Lecteurs FStream (2)'));check(choose().includes('Lecteurs VO/VOSTFR'));
  check(choose('Lecteurs FStream (2)')&&clicked==='🎬 Lecteurs FStream (2)');
  check(choose().includes('Sources'));check(!choose('Lecteurs VIP'));check(choose().filter(n=>n==='Vidzy').length===1);
+ nodes.push({innerText:'VF - Uqload HD',getClientRects:()=>[1],click:()=>clicked='vf'});check(choose('Uqload HD')&&clicked==='vf');
  const startLabel='Lancer maintenant\n40 prêts, sans attendre les autres';
  for(const innerText of [startLabel,'Vodix 2160p MULTi','SwiftFlux VF','Voe VFQ externe','Uqload externe','LuluStream externe'])nodes.push({innerText,getClientRects:()=>[1],click:()=>clicked=innerText});
  check(choose().includes('Lancer maintenant'));check(choose('Lancer maintenant')&&clicked===startLabel);
@@ -232,11 +233,12 @@ function directTests(){
  }
  let timer;const win={},els={},doc={getElementById:k=>els[k]||(els[k]={style:{},appendChild(){}}),createElement:()=>({})};
  const v={currentTime:3,duration:3600,paused:true,load(){},removeAttribute(){},pause(){this.paused=true},play(){this.paused=false;this.onplaying()}};
- class X{open(){}setRequestHeader(){}send(){this.status=200;this.responseText=JSON.stringify({direct:{path:'media/example.bin',hls:false}});this.onload()}}
+ const requests=[];class X{open(m,path){requests.push(path)}setRequestHeader(){}send(){this.status=200;this.responseText=JSON.stringify({direct:{path:'media/example.bin',hls:false,cached:true}});this.onload()}}
  Function('document','window','location','XMLHttpRequest','setInterval','setTimeout','started','failed','waiting','v','h','mode','s',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1'},X,f=>timer=f,()=>{},false,false,false,v,null,'',{style:{}});
  timer();check(v.src==='media/example.bin');check(els.panel.style.display==='none');
  const key=keyCode=>win.cinemaKey({keyCode,preventDefault(){}});
  key(13);check(v.paused);key(39);check(v.currentTime===13);key(37);check(v.currentTime===3);key(13);check(!v.paused);
+ check(requests.filter(p=>p.includes('op=confirmed')).length===1);v.onerror();check(requests.at(-1).includes('op=expired'));
  return n;
 }
 console.log(directTests(),'direct checks OK');

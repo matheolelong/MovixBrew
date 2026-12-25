@@ -3,7 +3,7 @@
 function choices(pick){
  const result=[];
  for(const node of document.querySelectorAll('button,[role="button"],[role="option"],[role="menuitem"],[role="tab"],[role="combobox"],summary')){
-  let label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim().replace(/^Default\s*[-–—]\s*/i,'');
+  let label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim().replace(/^(?:(?:Default|VFQ?|VFF|VOSTFR|MULTI|FR|VO|HD|4K|\d{3,4}p)\s*[-–—:|]\s*)+/i,'');
   if(/^lancer maintenant(?:\s+\d+\s+prêts?(?:,\s*sans attendre les autres)?)?$/i.test(label)&&!node.closest?.('a,form'))label='Lancer maintenant';
   if(!label||label.length>65||node.disabled||!node.getClientRects().length||getComputedStyle(node).visibility==='hidden')continue;
   if(!/^(?:(?:choisir |changer (?:de )?)?(?:lecteurs?|sources?|serveurs?|langues?)\b|(?:vodix|swiftflux|voe|uqload|bysebuho|vidara|embedorigin|emmmmbed|lulustream|wishonly|coflix|smoothpre|doodstream|lplaygo|savefiles|vidmoly|hanerix|anonmp4|frstream|dropload|supervideo|mixdrop|vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|vf|vff|vo|vostfr)\b|lancer maintenant$|lecture$|voir une publicité$|lancer la lecture$)/i.test(label)||/vip|extension|abonnement|premium|télécharger/i.test(label))continue;

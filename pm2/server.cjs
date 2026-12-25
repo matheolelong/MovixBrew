@@ -1,7 +1,12 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs'), {spawn}=require('node:child_process');
 const {chromium}=require('playwright-core');
-const catalog=require('./catalog.cjs'),readCatalog=catalog.create(chromium);
+const catalog=require('./catalog.cjs');
+const lists=catalog.create(chromium),details=catalog.create(chromium);
+const shelves=require('./shelves.cjs').create(lists,fs);
+const readCatalog=(p,q)=>catalog.identify(p)==='list'?shelves.get(p,q):details(p,q);
+const recentSources=new Map();
+let quick=null,prepared='';
 let target='/',intent='',opening=false;
 process.chdir(__dirname);
 const origin='https://matheolelong.ddns.net:8081';
@@ -88,6 +93,7 @@ async function start(){
  if(!directMode&&!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode(await captureArea())}
 }
 function wake(){
+ if(quick)return;
  if(!starting && (!page||page.isClosed()||(!directMode&&!encoder))){
  starting=start().catch(async err=>{failure='Erreur de chargement : '+err.name;console.error(failure,String(err.message).split('\n')[0]);if(browser)await browser.close().catch(()=>{})}).finally(()=>{starting=null});
  }
@@ -157,8 +163,24 @@ http.createServer((req,res)=>{
  if(r==='control'){
    if(req.headers['x-movix-key']!=='1')return done(403);
    const op=params.get('op'),label=params.get('label')||'';
-   if(!['state','advance','play','pause','select','toggle','next','prev','expand','restore','menu'].includes(op)||label.length>65)return done(400);
-   if(opening||starting||!page)return done(409);
+   if(!['confirmed','expired','state','advance','play','pause','select','toggle','next','prev','expand','restore','menu'].includes(op)||label.length>65)return done(400);
+   if(opening||starting)return done(409);
+   if(op==='confirmed'&&relay&&target.startsWith('/watch/movie/')){
+    const saved=relay.exportSource(label);
+    if(!saved)return done(409);
+    if(recentSources.size>=30)recentSources.delete(recentSources.keys().next().value);
+    recentSources.set(target,{...saved,until:Date.now()+600000});
+    last=Date.now();return done(200,'{}')
+   }
+   if(quick){
+    last=Date.now();
+    if(op==='state')return done(200,JSON.stringify({direct:quick,list:[]}));
+    if(op==='expired'&&label===quick.path){
+     recentSources.delete(target);quick=null;relay=null;wake();return done(200,'{}')
+    }
+    return done(409)
+   }
+   if(!page)return done(409);
    if(op==='advance'&&!target.startsWith('/watch/movie/')&&!/^\d+\. /.test(intent))return done(400);
    last=Date.now();
    res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -168,7 +190,18 @@ http.createServer((req,res)=>{
    if(req.headers['x-movix-key']!=='1')return done(403);
    const p=params.get('p'),a=params.get('a')||'';
    if(!catalog.valid(p)||a.length>180||a&&a!=='trailer'&&!/^\d+\. /.test(a))return done(400);
+   const pre=params.get('prepare')==='1';
+   if(pre){
+    if(!p.startsWith('/watch/movie/')||a||params.get('cinema')!=='1')return done(400);
+    if(opening||starting||page||encoder||quick||recentSources.get(p)?.until>Date.now())return done(204);
+    prepared=p;directMode=true;target=p;intent='';last=Date.now();
+    wake();return done(202);
+   }
+   if(!opening&&prepared===p&&params.get('cinema')==='1'&&!a&&!failure&&(starting||page&&!page.isClosed())){
+    prepared='';last=Date.now();return done(200,'ok')
+   }
    if(opening||starting)return done(409);
+   prepared='';
    opening=true;last=Date.now();
    (async()=>{
     if(encoder){const proc=encoder;await new Promise(resolve=>{proc.once('close',resolve);proc.kill('SIGTERM')})}
@@ -178,6 +211,11 @@ http.createServer((req,res)=>{
     }else if(browser){await browser.close();browser=null}
     directMode=params.get('cinema')==='1'&&(p.startsWith('/watch/movie/')||/^\d+\. /.test(a));
     relay=null;target=p;intent=a;failure='';page=null;
+    quick=null;
+    const saved=recentSources.get(p);
+    if(directMode&&!a&&saved&&saved.until>Date.now()){
+     relay=require('./relay.cjs').create(null);quick=relay.restore(saved)
+    }
     wake();done(200,'ok');
    })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
    return;
@@ -198,10 +236,10 @@ http.createServer((req,res)=>{
  res.setHeader('Content-Length',data.length);done(200,data)
  })
 }).listen(port,'127.0.0.1',()=>console.log('Movix ready on loopback',port));
-readCatalog('/').catch(()=>console.warn('Préchauffage indisponible'));
+shelves.warm();setInterval(shelves.warm,11*60*1000);
 setInterval(async()=>{
  if(!starting&&Date.now()-last>90000){
- relay=null;
+ relay=null;quick=null;prepared='';
  if(encoder)encoder.kill();
  if(browser)await browser.close().catch(()=>{});
  for(const name of fs.readdirSync(dir))if(/^(live\.m3u8|s\d+\.ts)(\.tmp)?$/.test(name))fs.rmSync(dir+name,{force:true});

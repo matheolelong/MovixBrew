@@ -43,12 +43,17 @@ async function run(){
      }
      if(u.pathname==='/control'&&r.ok()){
       const d=await r.json().catch(()=>null);
+      if(d?.direct?.cached)fast=true;
       const stage=JSON.stringify([d?.stage,d?.readerError,d?.pending,d?.list,d?.unavailable]);
       if(stage!==lastStage&&d){console.log(id,Date.now()-began,'ms',stage);lastStage=stage}
       if(d?.direct||d?.unavailable||u.searchParams.get('op')==='select')
        console.log(id,Math.round((Date.now()-began)/1000)+'s',u.searchParams.get('label'),d?.direct?(d.direct.hls?'HLS':'file'):d?.unavailable?'no direct URL':'select')
      }
     });
+    if(process.env.TEST_PREPARE==='1'){
+     const prep=await page.request.post(local+'/open?prepare=1&cinema=1&p=%2Fwatch%2Fmovie%2F'+id,{headers:{origin,'X-Movix-Key':'1','X-Movix-Peer':addr}});
+     console.log(id,'prepare',prep.status());await sleep(1500)
+    }
     await page.goto(local+'/player.html?cinema=1&p=%2Fwatch%2Fmovie%2F'+id);
     for(let i=0;i<120&&!ok;i++){
      await sleep(1000);
@@ -56,6 +61,7 @@ async function run(){
       const v=document.querySelector('video');
       return {time:v.currentTime,playing:v.videoWidth>0&&v.duration>60&&!v.paused&&getComputedStyle(document.getElementById('panel')).display==='none'};
      });
+     if(media&&state.playing&&!firstImage){firstImage=Date.now()-began;console.log(id,'first image ms',firstImage,'cached',fast)}
      if(!media||!state.playing)baseline=null;
      else if(baseline===null)baseline=state.time;
      else if(state.time-baseline>=5){

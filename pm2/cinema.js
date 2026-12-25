@@ -75,6 +75,10 @@
    if(src.hls&&h&&!src.nativeTried&&v.canPlayType&&v.canPlayType('application/vnd.apple.mpegurl')){
     src.nativeTried=true;directStart(src);return
    }
+   if(src.cached){
+    stopLocal();menu=true;locked=false;launching=true;ticks=0;
+    request('expired',src.path,function(){launching=false});return
+   }
    blocked=src.path;stopLocal();menu=true;locked=false;ticks=11;
    note.textContent=msg+' · Essai d’une autre source';paint()
   }
@@ -87,10 +91,10 @@
    })}catch(e){reject('Format incompatible')}
   }
   stream.play=play;
-  v.onplaying=function(){if(id!==serial)return;started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
+  v.onplaying=function(){if(id!==serial)return;if(!src.confirmed){src.confirmed=true;request('confirmed',src.path,function(){})}started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
   v.onerror=function(){reject('Erreur vidéo '+(v.error?v.error.code:''))};
   v.onended=function(){menu=true;locked=true;note.textContent='Lecture terminée';localState()};
-  setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},22000);
+  setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},src.cached?5500:12000);
   try{
    if(src.hls&&!src.nativeTried&&window.Hls&&Hls.isSupported()){
     h=new Hls({maxBufferLength:25,maxMaxBufferLength:45,enableWorker:false});
@@ -130,7 +134,7 @@
   })
  }
  function poll(){
-  if(site||busy||failed||launching)return;
+  if(site||busy||failed||launching||(typeof openingTitle!=='undefined'&&openingTitle))return;
   if(stream){if(++heartbeat%40===0)request('state','',function(){});if(started)localState();return}
   busy=true;
   request('state','',function(d){
@@ -155,7 +159,7 @@
     var readers=labels.filter(function(n){return /^(vodix|swiftflux|voe|uqload|bysebuho|vidara|embedorigin|emmmmbed|lulustream|wishonly|coflix|smoothpre|doodstream|lplaygo|savefiles|vidmoly|hanerix|anonmp4|frstream|dropload|supervideo|mixdrop|vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)});
     if(!media){
      rememberReaders(readers);
-     var hardError=d.readerError&&ticks>=2;
+     var hardError=(d.readerError||d.unavailable&&ticks>=4)&&ticks>=2;
      if(hardError)ticks=Math.max(ticks,12);
      if((recovering||ticks>=12)&&remaining().length){
       recovering=true;

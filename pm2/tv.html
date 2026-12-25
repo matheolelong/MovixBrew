@@ -69,16 +69,31 @@ function clear(){
  var now=new Date();make(nav,'time',now.getHours()+':'+('0'+now.getMinutes()).slice(-2));
  hint.textContent='← →  Parcourir　　　 ↑ ↓  Changer de ligne　　　 OK  Choisir　　　 Retour';
 }
+var inflight={};
 function fetchData(p,q,cb){
  var id=version,key=p+'?'+q;
  var hit=cache[key]||(!q&&get('visual2'+key,null));
- if(hit&&Date.now()-hit.time<600000){cb(hit.data);return}
- var x=new XMLHttpRequest();x.open('GET','catalog?p='+encodeURIComponent(p)+'&q='+encodeURIComponent(q));x.timeout=55000;
- x.onerror=x.ontimeout=function(){if(id===version)cb(null)};
- x.onload=function(){if(id!==version)return;var data=null;
- try{if(x.status===200)data=JSON.parse(x.responseText)}catch(e){}
- if(data&&(!Array.isArray(data)||data.length)){cache[key]={data:data,time:Date.now()};if(!q&&Array.isArray(data))put('visual2'+key,cache[key])}
- cb(data)};x.send()
+ var shelfHit=hit&&!q&&Array.isArray(hit.data)&&hit.data.length;
+ if(hit&&(shelfHit||Date.now()-hit.time<600000)){
+  cb(hit.data);
+  if(Date.now()-hit.time<600000)return;
+  cb=null
+ }
+ function deliver(data){if(cb&&version===id)cb(data)}
+ if(inflight[key]){inflight[key].push(deliver);return}
+ inflight[key]=[deliver];
+ function finish(data){
+  var callbacks=inflight[key]||[];delete inflight[key];
+  if(data&&(!Array.isArray(data)||data.length)){
+   cache[key]={data:data,time:Date.now()};
+   if(!q&&Array.isArray(data))put('visual2'+key,cache[key])
+  }
+  callbacks.forEach(function(fn){fn(data)})
+ }
+ var x=new XMLHttpRequest();x.open('GET','catalog?p='+encodeURIComponent(p)+'&q='+encodeURIComponent(q));x.timeout=45000;
+ x.onerror=x.ontimeout=function(){finish(null)};
+ x.onload=function(){var data=null;try{if(x.status===200)data=JSON.parse(x.responseText)}catch(e){}finish(data)};
+ x.send()
 }
 var artId=0;
 function bg(url){
@@ -158,14 +173,11 @@ function shelf(){
   img.src=poster(url)
  }
  if(poster(m.img))display(m.img);
- else if(typeof window!=='undefined')setTimeout(function(){
-  if(token!==version)return;
-  fetchData(m.path,'',function(d){if(d){m.img=d.poster||d.backdrop;display(m.img);if(b===selected)info(box,m,d)}})
- },350+i*450)
+ else {var saved=get('poster'+m.path,null);if(saved){m.img=saved;display(saved)}}
  b.preview=function(){pos=base+i;counter.textContent=(group+1)+" / "+groups.length+"     •     "+(pos+1)+" sur "+a.length;info(box,m,null);
  if(typeof window!=='undefined')setTimeout(function(){
- if(b===selected&&token===version)fetchData(m.path,'',function(d){if(b===selected&&d)info(box,m,d)})
- },480)};
+ if(b===selected&&token===version)fetchData(m.path,'',function(d){if(b===selected&&d){if(!m.img&&(d.poster||d.backdrop)){m.img=d.poster||d.backdrop;put('poster'+m.path,m.img);display(m.img)}info(box,m,d)}})
+ },750)};
  });
  focus(line,pos-base);
  hint.textContent='← →  Titres　　 ↑ ↓  Rubriques　　 OK  Fiche　　 Retour  Menu';
@@ -175,6 +187,11 @@ function favorite(){return get('list',[]).some(function(m){return m.path===curre
 function detail(){
  clear();extra=null;var d=make(main,'div');d.id='detail';info(d,current,null);
  var film=current.path.indexOf('/movie/')===0;
+ if(film&&typeof window!=='undefined'){
+  var prep=new XMLHttpRequest();
+  prep.open('POST','open?cinema=1&prepare=1&p='+encodeURIComponent('/watch'+current.path));
+  prep.setRequestHeader('X-Movix-Key','1');prep.timeout=3000;prep.send()
+ }
  button(d,1,film?'▶  Regarder':'▶  Saisons',function(){play(film?'/watch'+current.path:current.path)},'btn primary');
  button(d,1,'Bande-annonce',function(){play(current.path,'trailer')},'btn');
  var fav=button(d,1,favorite()?'✓ Ma liste':'+ Ma liste',function(){
@@ -214,6 +231,9 @@ document.addEventListener('keydown',function(e){
 });
 var state=get('state',null);put('state',null);
 if(state){page=state.page;query=state.query;pos=state.pos;group=state.group;panel=state.panel;current=state.current}
-if(current)detail();else load();var boot=document.getElementById("boot");if(boot)boot.style.display="none"
+if(current)detail();else load();
+if(typeof window!=='undefined')setTimeout(function(){
+ paths.slice(0,4).forEach(function(p){fetchData(p,'',function(){})})
+},650);var boot=document.getElementById("boot");if(boot)boot.style.display="none"
 }());
 </script></body></html>
