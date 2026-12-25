@@ -16,12 +16,26 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils xvfb xauth
           npm install --ignore-scripts --no-audit --no-fund
-          echo '192.168.241.0/24' > lan.conf
-          google-chrome --version
-          sed -i 's|/usr/bin/chromium|/usr/bin/google-chrome|g' catalog.cjs server.cjs smoke.cjs live.cjs
-      - run: node smoke.cjs
-      - if: always()
-        run: TEST_PREPARE=1 node live.cjs 45745 45745 10378 10331 653
+          docker build -f Dockerfile.test -t salon-test .
+      - run: |
+          node bridge.cjs &
+          chrome=$!
+          trap 'docker rm -f salon || true; kill "$chrome" || true' EXIT
+          for i in {1..50}; do test -s /tmp/salon-ws && break; sleep .2; done
+          export SALON_TEST_WS=$(cat /tmp/salon-ws)
+          test -n "$SALON_TEST_WS"
+          export NODE_OPTIONS="--require=/home/node/salon/bridge.cjs"
+          args=(--network host -e SALON_TEST_WS -e NODE_OPTIONS)
+          docker run -d --name salon "${args[@]}" salon-test
+          sleep 3
+          docker exec salon node test.cjs
+          docker exec salon node cache-test.cjs
+          menu=0
+          docker exec salon node menu-test.cjs || menu=1
+          docker logs salon
+          docker rm -f salon
+          live=0
+          docker run --rm "${args[@]}" -e TEST_PREPARE=1 salon-test node live.cjs 45745 45745 10378 10331 653 || live=1
+          echo "menu=$menu playback=$live"
+          exit $((menu+live))

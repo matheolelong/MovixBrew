@@ -118,7 +118,7 @@ function create(chromium){
     return data;
    }finally{
      await tab.close().catch(()=>{});
-     timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);timer.unref();
+     timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);
    }
  }
  const pending=new Map();
