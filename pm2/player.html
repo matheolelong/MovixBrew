@@ -118,11 +118,11 @@ document.addEventListener('keydown',function(e){
  if(!e.repeat||k>=37&&k<=40)send(k)
 },true);
 document.onclick=activate;
-var openingTitle=true;
+var openingTitle=true,initialStream=null;
 function begin(){
  var x=new XMLHttpRequest();
  x.open('POST','open'+location.search);x.setRequestHeader('X-Movix-Key','1');
- x.onload=function(){if(x.status===200){openingTitle=false;check()}else if(x.status===409)setTimeout(begin,450);else fail('Ouverture HTTP '+x.status)};
+ x.onload=function(){if(x.status===200){openingTitle=false;if(x.responseText.charAt(0)==='{'){initialStream=JSON.parse(x.responseText);if(window.startMovie)window.startMovie()}else check()}else if(x.status===409)setTimeout(begin,450);else fail('Ouverture HTTP '+x.status)};
  x.timeout=20000;x.onerror=x.ontimeout=function(){fail('Serveur inaccessible')};x.send();
 }
 begin();

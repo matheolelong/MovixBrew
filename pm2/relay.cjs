@@ -43,7 +43,7 @@ function rewrite(body,link){
  }).join('\n');
 }
 function create(page){
- const errors=new WeakMap(),manifests=new WeakMap(),urls=new Map(),ids=new Map();
+ const players=new Map(),errors=new WeakMap(),manifests=new WeakMap(),urls=new Map(),ids=new Map();
  if(page)page.on('response',response=>{
   try{
    const kind=response.request().resourceType();
@@ -78,6 +78,12 @@ function create(page){
   try{safe(url)}catch{return null}
   const hls=url===manifests.get(frame)||/\.m3u8(?:[?#]|$)/i.test(url);
   const id=register(url,hls);
+  if(frame.parentFrame()){
+   try{
+    const embed=safe(frame.url());
+    if(embed.origin!=='https://movix.show'&&embed.pathname!=='/'&&!embed.hash)players.set(id,embed.href)
+   }catch{}
+  }
   await frame.evaluate(()=>document.querySelectorAll('video').forEach(v=>v.pause()));
   return {path:'media/'+id,hls};
  }
@@ -110,8 +116,8 @@ function create(page){
   }finally{r.destroy()}
  }
  return {serve,source,
-  exportSource(path){const url=urls.get(path.slice(6));return url?{url,hls:path.endsWith('.m3u8')}:null},
+  exportSource(path){const url=urls.get(path.slice(6));return url?{url,player:players.get(path.slice(6)),hls:path.endsWith('.m3u8')}:null},
   restore({url,hls}){return {path:'media/'+register(url,hls),hls,cached:true}},
-  error:frame=>errors.get(frame),reset(){for(const frame of page?.frames()||[]){errors.delete(frame);manifests.delete(frame)}urls.clear();ids.clear()}};
+  error:frame=>errors.get(frame),reset(){for(const frame of page?.frames()||[]){errors.delete(frame);manifests.delete(frame)}players.clear();urls.clear();ids.clear()}};
 }
 module.exports={create,publicIP,rewrite};

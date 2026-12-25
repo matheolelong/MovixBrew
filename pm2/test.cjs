@@ -242,3 +242,20 @@ function directTests(){
  return n;
 }
 console.log(directTests(),'direct checks OK');
+
+function readerTests(){
+ const mod={};Function('module',fs.readFileSync('readers.cjs','utf8'))(mod);
+ let t=1000,n=0;const key='/watch/movie/10331',other='/watch/movie/653';
+ function test(v){if(!v)throw Error('reader '+n);n++}
+ const r=mod.exports.create('',()=>t);
+ test(!r.get(key));test(!r.player(key));
+ r.remember(key,{url:'file',player:'embed',hls:true});
+ test(r.get(key).url==='file');test(!r.get(other));test(!r.player(other));
+ t+=7200001;test(!r.get(key));test(r.player(key)==='embed');
+ r.remember(key,{url:'second'});r.forget(key);
+ test(!r.get(key));test(r.player(key)==='embed');
+ t+=86400001;test(!r.player(key));
+ r.remove(key);test(!r.get(key));
+ return n;
+}
+console.log(readerTests(),'reader checks OK');

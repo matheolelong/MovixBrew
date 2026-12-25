@@ -41,6 +41,10 @@ async function run(){
       if(r.ok()&&!/mpegurl/.test(r.headers()['content-type']||''))media=true;
       if(!r.ok())console.warn(id,'media HTTP',r.status());
      }
+     if(u.pathname==='/open'&&r.ok()){
+      const start=await r.json().catch(()=>null);
+      if(start?.cached)fast=true
+     }
      if(u.pathname==='/control'&&r.ok()){
       const d=await r.json().catch(()=>null);
       if(d?.direct?.cached)fast=true;

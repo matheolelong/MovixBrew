@@ -5,7 +5,8 @@ const catalog=require('./catalog.cjs');
 const lists=catalog.create(chromium),details=catalog.create(chromium);
 const shelves=require('./shelves.cjs').create(lists,fs);
 const readCatalog=(p,q)=>catalog.identify(p)==='list'?shelves.get(p,q):details(p,q);
-const recentSources=new Map();
+const readers=require('./readers.cjs').create(process.env.MOVIX_DIRECT_TEMPLATE);
+
 let quick=null,prepared='';
 let target='/',intent='',opening=false;
 process.chdir(__dirname);
@@ -81,6 +82,29 @@ async function start(){
  if(directMode)relay=require('./relay.cjs').create(page);
  context.on('page',p=>{if(p!==page)p.close().catch(()=>{})});
  page.on('pageerror',err=>console.warn('Page',err.name,String(err.message).replace(/https?:\/\/[^ ]+/g,'[url]').slice(0,140)));
+ const embed=directMode&&!intent&&readers.player(target);
+ if(embed){
+
+  const tab=page;
+  try{
+   await tab.evaluate(url=>{
+    const f=document.createElement('iframe');
+    f.setAttribute('sandbox','allow-scripts allow-same-origin');
+    f.allow='autoplay; fullscreen';
+    f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0';
+    f.src=url;document.body.appendChild(f);
+   },embed);
+   for(let i=0;i<12;i++){
+    await tab.waitForTimeout(350);
+    const state=await control(tab,'state','',relay);
+    if(state.direct){quick={...state.direct,cached:true};return}
+    if(state.readerError)break;
+    if(i===1||i===6)await control(tab,'advance','',relay);
+   }
+  }catch{console.warn('Lecteur direct indisponible')}
+
+  readers.remove(target);relay.reset();
+ }
  await page.goto(catalog.base+target,{waitUntil:'domcontentloaded',timeout:45000});
  if(intent){
    const label=intent==='trailer'?'Bande-annonce':intent;
@@ -168,15 +192,14 @@ http.createServer((req,res)=>{
    if(op==='confirmed'&&relay&&target.startsWith('/watch/movie/')){
     const saved=relay.exportSource(label);
     if(!saved)return done(409);
-    if(recentSources.size>=30)recentSources.delete(recentSources.keys().next().value);
-    recentSources.set(target,{...saved,until:Date.now()+600000});
+    readers.remember(target,saved);
     last=Date.now();return done(200,'{}')
    }
    if(quick){
     last=Date.now();
     if(op==='state')return done(200,JSON.stringify({direct:quick,list:[]}));
     if(op==='expired'&&label===quick.path){
-     recentSources.delete(target);quick=null;relay=null;wake();return done(200,'{}')
+     readers.forget(target);quick=null;relay=null;if(page){readers.remove(target);const old=page;page=null;old.context().close().catch(()=>{})}wake();return done(200,'{}')
     }
     return done(409)
    }
@@ -193,12 +216,12 @@ http.createServer((req,res)=>{
    const pre=params.get('prepare')==='1';
    if(pre){
     if(!p.startsWith('/watch/movie/')||a||params.get('cinema')!=='1')return done(400);
-    if(opening||starting||page||encoder||quick||recentSources.get(p)?.until>Date.now())return done(204);
+    if(opening||starting||page||encoder||quick||readers.get(p))return done(204);
     prepared=p;directMode=true;target=p;intent='';last=Date.now();
     wake();return done(202);
    }
    if(!opening&&prepared===p&&params.get('cinema')==='1'&&!a&&!failure&&(starting||page&&!page.isClosed())){
-    prepared='';last=Date.now();return done(200,'ok')
+    prepared='';last=Date.now();return done(200,quick?JSON.stringify(quick):'ok')
    }
    if(opening||starting)return done(409);
    prepared='';
@@ -212,11 +235,11 @@ http.createServer((req,res)=>{
     directMode=params.get('cinema')==='1'&&(p.startsWith('/watch/movie/')||/^\d+\. /.test(a));
     relay=null;target=p;intent=a;failure='';page=null;
     quick=null;
-    const saved=recentSources.get(p);
-    if(directMode&&!a&&saved&&saved.until>Date.now()){
+    const saved=readers.get(p);
+    if(directMode&&!a&&saved){
      relay=require('./relay.cjs').create(null);quick=relay.restore(saved)
     }
-    wake();done(200,'ok');
+    wake();done(200,quick?JSON.stringify(quick):'ok');
    })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
    return;
  }

@@ -94,7 +94,7 @@
   v.onplaying=function(){if(id!==serial)return;if(!src.confirmed){src.confirmed=true;request('confirmed',src.path,function(){})}started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
   v.onerror=function(){reject('Erreur vidéo '+(v.error?v.error.code:''))};
   v.onended=function(){menu=true;locked=true;note.textContent='Lecture terminée';localState()};
-  setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},src.cached?5500:12000);
+  setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},src.cached?4500:12000);
   try{
    if(src.hls&&!src.nativeTried&&window.Hls&&Hls.isSupported()){
     h=new Hls({maxBufferLength:25,maxMaxBufferLength:45,enableWorker:false});
@@ -253,5 +253,10 @@
   return true
  };
  document.onclick=function(){if(stream&&waiting){stream.play();return}if(failed)location.reload();else if(waiting)playNow(attempt);else if(!site&&!menu)showMenu()};
- note.textContent='Préparation de la vidéo…';paint();setInterval(poll,550);
+ window.startMovie=function(){
+  if(typeof initialStream!=='undefined'&&initialStream){
+   var src=initialStream;initialStream=null;directStart(src)
+  }
+ };
+ note.textContent='Préparation de la vidéo…';paint();window.startMovie();setInterval(poll,550);
 })();
