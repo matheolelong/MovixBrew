@@ -23,9 +23,11 @@ async function run(){
   }
   browser=await chromium.launch({executablePath:'/usr/bin/chromium',chromiumSandbox:true,headless:true,args:['--autoplay-policy=no-user-gesture-required','--mute-audio']});
   let failures=0;
-  for(const id of ['45745','10378']){
+  const ids=process.argv.slice(2);
+  if(ids.some(id=>!/^\d{1,10}$/.test(id)))throw Error('Expected numeric movie IDs');
+  for(const id of ids.length?ids:['45745','10378']){
    const page=await browser.newPage({serviceWorkers:'block'});
-   const began=Date.now();let baseline=null,ok=false,media=false,capture=false;
+   const began=Date.now();let lastStage='',baseline=null,ok=false,media=false,capture=false;
    try{
     await page.route('**/*',route=>{
      const req=route.request(),u=new URL(req.url());
@@ -41,6 +43,8 @@ async function run(){
      }
      if(u.pathname==='/control'&&r.ok()){
       const d=await r.json().catch(()=>null);
+      const stage=JSON.stringify([d?.stage,d?.pending,d?.list,d?.unavailable]);
+      if(stage!==lastStage&&d){console.log(id,Date.now()-began,'ms',stage);lastStage=stage}
       if(d?.direct||d?.unavailable||u.searchParams.get('op')==='select')
        console.log(id,Math.round((Date.now()-began)/1000)+'s',u.searchParams.get('label'),d?.direct?(d.direct.hls?'HLS':'file'):d?.unavailable?'no direct URL':'select')
      }

@@ -111,6 +111,10 @@ function cinemaTests(){
  check(choose().includes('Lecteurs FStream (2)'));check(choose().includes('Lecteurs VO/VOSTFR'));
  check(choose('Lecteurs FStream (2)')&&clicked==='🎬 Lecteurs FStream (2)');
  check(choose().includes('Sources'));check(!choose('Lecteurs VIP'));check(choose().filter(n=>n==='Vidzy').length===1);
+ const startLabel='Lancer maintenant\n40 prêts, sans attendre les autres';
+ for(const innerText of [startLabel,'Vodix 2160p MULTi','SwiftFlux VF','Voe VFQ externe','Uqload externe','LuluStream externe'])nodes.push({innerText,getClientRects:()=>[1],click:()=>clicked=innerText});
+ check(choose().includes('Lancer maintenant'));check(choose('Lancer maintenant')&&clicked===startLabel);
+ for(const label of ['Vodix 2160p MULTi','SwiftFlux VF','Voe VFQ externe','Uqload externe','LuluStream externe'])check(choose().includes(label));
  const sources=['Default - Vidzy HD Default En cours','Default - Mov HD Default',...['Vidy','111Movies','Videasy','Vidlink','Vidsrc.io','Vidsrc.wtf 1'].map(n=>n+' VO/VOSTFR')];
  for(const innerText of sources){
   nodes.push({innerText,getClientRects:()=>[1],click:()=>clicked=innerText});
@@ -131,7 +135,7 @@ function cinemaTests(){
  function key(keyCode){return win.cinemaKey({keyCode,preventDefault(){}})}
  timer();check(send.at(-1).endsWith('label=Mov'));timer();
  check(els.panel.style.display==='block');check(els.heading.textContent==='Sintel');
- key(39);key(13);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
+ key(39);key(39);key(13);check(send.filter(s=>s.includes('op=select')).at(-1).endsWith('label=Mov'));
  data.video={full:false};timer();check(send.at(-1).includes('op=expand'));
  data.video.full=true;timer();now+=4000;timer();check(els.panel.style.display==='none');
  key(39);check(send.some(s=>s.includes('op=next')));key(38);check(els.panel.style.display==='block');
@@ -168,6 +172,12 @@ function cinemaTests(){
  timer();check(send.at(-1).endsWith('label=Vidzy%20HD%20Default'));
  step(folders,7);check(send.at(-1).endsWith('label=Lecteurs%20VO%2FVOSTFR'));
  step(folders.concat(sources.slice(2)),2);check(send.at(-1).endsWith('label=Vidy%20VO%2FVOSTFR'));
+ send=[];Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1'},X,f=>timer=f,{now:()=>now},true,false,false);
+ step([],15);send=[];step(['Lancer maintenant'],2);
+ check(send.filter(s=>s.includes('op=advance')).length===1);check(els.options.style.display==='none');
+ data={list:['Sources'],pending:true};timer();timer();check(!send.some(s=>s.includes('op=select')));
+ data={list:['Sources','Vodix 2160p MULTi','Mov']};timer();
+ check(send.at(-1).endsWith('label=Vodix%202160p%20MULTi'));
  return count;
 }
 console.log(cinemaTests(),'cinema checks OK');

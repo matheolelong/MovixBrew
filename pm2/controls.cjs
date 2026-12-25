@@ -3,9 +3,10 @@
 function choices(pick){
  const result=[];
  for(const node of document.querySelectorAll('button,[role="button"],[role="option"],[role="menuitem"],[role="tab"],[role="combobox"],summary')){
-  const label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim().replace(/^Default\s*[-–—]\s*/i,'');
+  let label=(node.innerText||node.getAttribute('aria-label')||node.title||'').normalize('NFC').replace(/^[\p{S}\p{P}\p{Z}\p{Cf}\p{M}\s]+/u,'').replace(/\s+/g,' ').trim().replace(/^Default\s*[-–—]\s*/i,'');
+  if(/^lancer maintenant(?:\s+\d+\s+prêts?(?:,\s*sans attendre les autres)?)?$/i.test(label)&&!node.closest?.('a,form'))label='Lancer maintenant';
   if(!label||label.length>65||node.disabled||!node.getClientRects().length||getComputedStyle(node).visibility==='hidden')continue;
-  if(!/^(?:(?:choisir |changer (?:de )?)?(?:lecteurs?|sources?|serveurs?|langues?)\b|(?:vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|vf|vff|vo|vostfr)\b|lecture$|voir une publicité$|lancer la lecture$)/i.test(label)||/vip|extension|abonnement|premium|télécharger/i.test(label))continue;
+  if(!/^(?:(?:choisir |changer (?:de )?)?(?:lecteurs?|sources?|serveurs?|langues?)\b|(?:vodix|swiftflux|voe|uqload|bysebuho|vidara|embedorigin|emmmmbed|lulustream|wishonly|coflix|smoothpre|doodstream|lplaygo|savefiles|vidmoly|hanerix|anonmp4|frstream|dropload|supervideo|mixdrop|vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|vf|vff|vo|vostfr)\b|lancer maintenant$|lecture$|voir une publicité$|lancer la lecture$)/i.test(label)||/vip|extension|abonnement|premium|télécharger/i.test(label))continue;
   if(result.includes(label))continue;
   if(pick===label){node.click();return true}
   result.push(label);
@@ -63,6 +64,7 @@ async function control(page,action,label,relay){
  }
  const list=await page.evaluate(choices,null);
  if(action==='advance'){
+  if(list.includes('Lancer maintenant'))return {clicked:await page.evaluate(choices,'Lancer maintenant'),stage:'launch'};
   const prompt=await page.evaluate(()=>{
    const t=document.body.innerText;
    if(/Une pub et c.est parti/i.test(t)&&/fenêtre pub/i.test(t))return 'Voir une publicité';
@@ -95,7 +97,7 @@ async function control(page,action,label,relay){
   }
   return {clicked:false};
  }
- let pending=false;
+ let pending=false,unavailable=false;
  for(const frame of page.frames()){
   try{
    if(frame.parentFrame()){
@@ -108,7 +110,8 @@ async function control(page,action,label,relay){
    if(video?.pending){pending=true;continue}
    if(video&&relay&&action==='state'){
     const direct=await relay.source(frame);
-    return {list,direct,unavailable:!direct};
+    if(direct)return {list,direct};
+    unavailable=true;continue;
    }
    if(video&&frame.parentFrame()){
     for(let child=frame;child.parentFrame();child=child.parentFrame()){
@@ -128,6 +131,6 @@ async function control(page,action,label,relay){
    if(video)return {list,video};
   }catch{}
  }
- return {list,pending};
+ return {list,pending,unavailable};
 }
 module.exports={choices,videoState,control};

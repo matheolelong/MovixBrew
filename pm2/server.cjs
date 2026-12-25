@@ -172,9 +172,12 @@ http.createServer((req,res)=>{
    opening=true;last=Date.now();
    (async()=>{
     if(encoder){const proc=encoder;await new Promise(resolve=>{proc.once('close',resolve);proc.kill('SIGTERM')})}
-    if(browser)await browser.close();
+    if(browser&&directMode&&params.get('cinema')==='1'&&browser.isConnected()){
+     // Keep the process warm, with a fresh isolated context for each title.
+     await Promise.all(browser.contexts().map(ctx=>ctx.close()));
+    }else if(browser){await browser.close();browser=null}
     directMode=params.get('cinema')==='1'&&(p.startsWith('/watch/movie/')||/^\d+\. /.test(a));
-    relay=null;target=p;intent=a;failure='';page=null;browser=null;
+    relay=null;target=p;intent=a;failure='';page=null;
     wake();done(200,'ok');
    })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
    return;
