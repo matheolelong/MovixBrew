@@ -27,7 +27,7 @@ async function run(){
   if(ids.some(id=>!/^\d{1,10}$/.test(id)))throw Error('Expected numeric movie IDs');
   for(const id of ids.length?ids:['45745','10378']){
    const page=await browser.newPage({serviceWorkers:'block'});
-   const began=Date.now();let lastStage='',baseline=null,ok=false,media=false,capture=false;
+   const began=Date.now();let firstImage=0,fast=false,lastStage='',baseline=null,ok=false,media=false,capture=false;
    try{
     await page.route('**/*',route=>{
      const req=route.request(),u=new URL(req.url());

@@ -110,6 +110,7 @@ function create(chromium){
     const final=await tab.evaluate(collect,detail);
     if(!detail)merge(final);
     const data=detail?final:Array.from(sampled.values()).slice(0,200);
+    if(!detail&&!data.length)console.warn('Empty catalogue',await tab.evaluate(()=>[document.title.slice(0,90),document.querySelectorAll('a[href]').length,document.querySelectorAll('h2').length,document.body.innerText.slice(0,100)]));
     if(detail?data.title:data.length){
      if(cache.size>=80)cache.delete(cache.keys().next().value);
      cache.set(url,{until:Date.now()+600000,data});
@@ -117,7 +118,7 @@ function create(chromium){
     return data;
    }finally{
      await tab.close().catch(()=>{});
-     timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);
+     timer=setTimeout(()=>{if(browser)browser.close().catch(()=>{});browser=null},45000);timer.unref();
    }
  }
  const pending=new Map();
