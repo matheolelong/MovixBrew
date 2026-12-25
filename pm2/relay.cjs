@@ -20,7 +20,7 @@ async function upstream(url,range,signal,hops=0){
  const {address}=await dns.lookup(u.hostname,{family:4});
  if(!publicIP(address))throw Error('origin');
  const response=await new Promise((resolve,reject)=>{
-  const req=https.get(u,{agent:false,family:4,lookup:(_,opts,cb)=>cb(null,address,4),
+  const req=https.get(u,{agent:false,family:4,lookup:(_,opts,cb)=>opts?.all?cb(null,[{address,family:4}]):cb(null,address,4),
    signal,headers:range?{Range:range}:{}},resolve);
   req.setTimeout(15000,()=>req.destroy(Error('timeout')));
   req.on('error',reject);
@@ -44,6 +44,37 @@ function rewrite(body,link){
 }
 function create(page){
  const players=new Map(),errors=new WeakMap(),manifests=new WeakMap(),urls=new Map(),ids=new Map();
+ const ready=new WeakMap(),separateAudio=new WeakSet();
+ let generation=0;
+ async function inspect(response,frame,epoch){
+  const url=response.url(),documentURL=frame.url();
+  safe(url);
+  if(Number(response.headers()['content-length'])>1500000)return;
+  const body=await response.text();
+  if(body.length>1500000||generation!==epoch||frame.isDetached()||frame.url()!==documentURL)return;
+  rewrite(body,uri=>safe(new URL(uri,url).href).href);
+  if(/#EXT-X-MEDIA:.*TYPE=AUDIO.*URI=/i.test(body)){separateAudio.add(frame);ready.delete(frame);return}
+  if(separateAudio.has(frame))return;
+  const duration=Array.from(body.matchAll(/^#EXTINF:([\d.]+)/gm))
+   .reduce((sum,m)=>sum+Number(m[1]),0);
+  // Only accept long VOD media playlists. Master playlists can also point to ads.
+  if(!(duration>60)||!body.includes('#EXT-X-ENDLIST')||!/^\s*[^#\s]/m.test(body))return;
+  if(/#EXT-X-(?:I-FRAMES-ONLY|BYTERANGE)|\.aac(?:[?#\s]|$)/im.test(body))return;
+  ready.set(frame,{url,epoch});
+ }
+ async function early(frame){
+  const hit=ready.get(frame);
+  if(!hit)return null;
+  const eligible=await frame.evaluate(()=>{
+   const videos=Array.from(document.querySelectorAll('video'));
+   return !videos.some(v=>v.mediaKeys)&&videos.some(v=>v.clientWidth>=240&&v.clientHeight>=120&&
+    (!Number.isFinite(v.duration)||v.duration>60));
+  });
+  if(!eligible||hit.epoch!==generation||ready.get(frame)!==hit)return null;
+  const id=register(hit.url,true);
+  return {path:'media/'+id,hls:true};
+ }
+ if(page)page.on('framenavigated',frame=>{separateAudio.delete(frame);ready.delete(frame);manifests.delete(frame);errors.delete(frame)});
  if(page)page.on('response',response=>{
   try{
    const kind=response.request().resourceType();
@@ -54,6 +85,9 @@ function create(page){
    }
    if(response.status()!==200||response.request().method()!=='GET')return;
    const type=response.headers()['content-type']||'';
+   const candidate=/mpegurl/i.test(type)||/\.m3u8(?:[?#]|$)/i.test(response.url());
+   if(candidate||(['xhr','fetch'].includes(kind)&&/^(?:text\/plain|application\/octet-stream)/i.test(type)&&Number(response.headers()['content-length'])>0&&Number(response.headers()['content-length'])<512000))
+    inspect(response,response.frame(),generation).catch(()=>{});
    if(!/mpegurl/i.test(type)&&!(/\.m3u8(?:[?#]|$)/i.test(response.url())))return;
    const frame=response.frame();
    if(!manifests.has(frame))manifests.set(frame,response.url());
@@ -115,9 +149,9 @@ function create(page){
    await pipeline(r,res);
   }finally{r.destroy()}
  }
- return {serve,source,
+ return {serve,source,early,
   exportSource(path){const url=urls.get(path.slice(6));return url?{url,player:players.get(path.slice(6)),hls:path.endsWith('.m3u8')}:null},
   restore({url,hls}){return {path:'media/'+register(url,hls),hls,cached:true}},
-  error:frame=>errors.get(frame),reset(){for(const frame of page?.frames()||[]){errors.delete(frame);manifests.delete(frame)}players.clear();urls.clear();ids.clear()}};
+  error:frame=>errors.get(frame),reset(){generation++;for(const frame of page?.frames()||[]){separateAudio.delete(frame);ready.delete(frame);errors.delete(frame);manifests.delete(frame)}players.clear();urls.clear();ids.clear()}};
 }
 module.exports={create,publicIP,rewrite};

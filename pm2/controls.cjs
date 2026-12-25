@@ -116,6 +116,10 @@ async function control(page,action,label,relay){
     const error=relay?.error?.(frame)||await frame.evaluate(visibleError);
     if(error)readerError=error;
    }
+   if(action==='state'&&relay?.early){
+    const direct=await relay.early(frame).catch(()=>null);
+    if(direct)return {list,direct};
+   }
    const video=await frame.evaluate(videoState,action);
    if(video&&!video.pending&&action==='expand')await frame.evaluate(isolateScreen);
    if(video?.pending){pending=true;continue}
