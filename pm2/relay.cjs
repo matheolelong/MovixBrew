@@ -36,9 +36,15 @@ function rewrite(body,link){
  }).join('\n');
 }
 function create(page){
- const manifests=new WeakMap(),urls=new Map(),ids=new Map();
+ const errors=new WeakMap(),manifests=new WeakMap(),urls=new Map(),ids=new Map();
  page.on('response',response=>{
   try{
+   const kind=response.request().resourceType();
+   if(kind==='document'||kind==='media'){
+    const frame=response.frame();
+    if([403,502].includes(response.status()))errors.set(frame,String(response.status()));
+    else if(response.ok())errors.delete(frame);
+   }
    if(response.status()!==200||response.request().method()!=='GET')return;
    const type=response.headers()['content-type']||'';
    if(!/mpegurl/i.test(type)&&!(/\.m3u8(?:[?#]|$)/i.test(response.url())))return;
@@ -96,6 +102,6 @@ function create(page){
    await pipeline(r,res);
   }finally{r.destroy()}
  }
- return {serve,source,reset(){for(const frame of page.frames())manifests.delete(frame);urls.clear();ids.clear()}};
+ return {serve,source,error:frame=>errors.get(frame),reset(){for(const frame of page.frames()){errors.delete(frame);manifests.delete(frame)}urls.clear();ids.clear()}};
 }
 module.exports={create,publicIP,rewrite};

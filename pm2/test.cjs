@@ -178,14 +178,50 @@ function cinemaTests(){
  data={list:['Sources'],pending:true};timer();timer();check(!send.some(s=>s.includes('op=select')));
  data={list:['Sources','Vodix 2160p MULTi','Mov']};timer();
  check(send.at(-1).endsWith('label=Vodix%202160p%20MULTi'));
+ const visibleError=body=>Function('document','return ('+mod.exports.visibleError.toString()+')()')({body:{innerText:body}});
+ for(const msg of ['403 Forbidden','HTTP 502','Erreur : 403','502 Bad Gateway','Lecture impossible'])check(!!visibleError(msg));
+ for(const msg of ['Film 403 minutes','HTTP 404','Chargement','Vidéo 502p'])check(!visibleError(msg));
+ const fsGroup=['Sources','Lecteurs FStream (4)','Lecteurs VO/VOSTFR'];
+ function bootGroup(){
+  send=[];Function('document','window','location','XMLHttpRequest','setInterval','Date','started','failed','waiting',fs.readFileSync('cinema.js','utf8'))(doc,win,{search:'?cinema=1'},X,f=>timer=f,{now:()=>now},true,false,false);
+  step(['Sources'],2);step(fsGroup,1);
+  step(fsGroup.concat('Vidzy HD En cours','Voe','Mov','Uqload HD'),1);
+ }
+ const selections=()=>send.filter(s=>s.includes('op=select')).map(s=>decodeURIComponent(s.split('label=')[1]));
+ function broken(code){
+  data={list:['Sources'],readerError:code};timer();timer();
+  check(selections().at(-1)==='Sources');
+  step(fsGroup,1);check(selections().at(-1)==='Lecteurs FStream (4)');
+ }
+ bootGroup();check(selections().at(-1)==='Mov');
+ broken('502');step(fsGroup.concat('Mov En cours','Voe','Vidzy HD','Uqload HD'),1);
+ check(selections().at(-1)==='Uqload HD');
+ broken('playback');step(fsGroup.concat('Mov','Voe','Vidzy HD','Uqload HD En cours'),1);
+ check(selections().at(-1)==='Voe');
+ broken('403');step(fsGroup.concat('Mov','Voe En cours','Vidzy HD','Uqload HD'),1);
+ check(selections().at(-1)==='Vidzy HD');
+ check(!selections().includes('Lecteurs VO/VOSTFR'));
+ step(fsGroup,7);check(selections().at(-1)==='Lecteurs VO/VOSTFR');
+ bootGroup();step(['Sources'],12);check(selections().at(-1)==='Sources');
+ step(fsGroup,1);step(fsGroup.concat('Mov','Voe','Vidzy HD','Uqload HD'),1);
+ check(selections().at(-1)==='Uqload HD');
+ bootGroup();step(fsGroup,12);check(selections().at(-1)==='Lecteurs FStream (4)');
+ step(fsGroup.concat('Mov','Uqload HD'),1);check(selections().at(-1)==='Uqload HD');
  return count;
 }
 console.log(cinemaTests(),'cinema checks OK');
 
 function directTests(){
  const mod={};Function('module','require',fs.readFileSync('relay.cjs','utf8'))(mod,()=>({}));
- const {rewrite,publicIP}=mod.exports;
+ const {rewrite,publicIP,create}=mod.exports;
  let n=0;function check(x){if(!x)throw Error('direct '+n);n++}
+ let response;const frame={};const relay=create({on:(_,cb)=>response=cb,frames:()=>[frame]});
+ function http(kind,code){response({request:()=>({resourceType:()=>kind,method:()=>'GET'}),frame:()=>frame,status:()=>code,ok:()=>code===200,headers:()=>({}),url:()=>''})}
+ http('script',403);http('xhr',502);check(!relay.error(frame));
+ http('document',502);check(relay.error(frame)==='502');
+ http('document',200);check(!relay.error(frame));
+ http('media',403);check(relay.error(frame)==='403');
+ relay.reset();check(!relay.error(frame));
  for(const ip of ['0.0.0.0','127.0.0.1','10.1.1.1','192.168.1.1','172.16.0.1','100.64.0.1','169.254.169.254','224.0.0.1'])check(!publicIP(ip));
  check(publicIP('8.8.8.8'));
  const files=[];

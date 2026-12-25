@@ -47,6 +47,13 @@ function isolateScreen(){
  style.textContent='html:has([data-screen]),html:has([data-screen]) *{cursor:none!important} html:has([data-screen]) body *:not([data-screen]):not(:has([data-screen])){visibility:hidden!important} [data-screen]{visibility:visible!important;cursor:none!important}';
  document.head.appendChild(style);
 }
+function visibleError(){
+ const t=(document.body?.innerText||'').trim().slice(0,600);
+ const code=t.match(/(?:^|\n|HTTP(?:\/[\d.]+)?\s+|(?:erreur|error|status|code)\s*[:=-]?\s*)(403|502)(?:\b|$)/i);
+ if(code)return code[1];
+ if(/lecture impossible|bad gateway|403 forbidden/i.test(t))return 'playback';
+ return '';
+}
 async function control(page,action,label,relay){
  if(!page||page.isClosed())throw Error('closed');
  if(action==='select'){
@@ -97,13 +104,17 @@ async function control(page,action,label,relay){
   }
   return {clicked:false};
  }
- let pending=false,unavailable=false;
+ let pending=false,unavailable=false,readerError='';
  for(const frame of page.frames()){
   try{
    if(frame.parentFrame()){
     const el=await frame.frameElement();
     const box=await el.boundingBox();await el.dispose();
     if(!box||box.width<240||box.height<120||box.y+box.height<0||box.y>720)continue;
+   }
+   if(action==='state'&&frame.parentFrame()){
+    const error=relay?.error?.(frame)||await frame.evaluate(visibleError);
+    if(error)readerError=error;
    }
    const video=await frame.evaluate(videoState,action);
    if(video&&!video.pending&&action==='expand')await frame.evaluate(isolateScreen);
@@ -131,6 +142,6 @@ async function control(page,action,label,relay){
    if(video)return {list,video};
   }catch{}
  }
- return {list,pending,unavailable};
+ return {list,pending,unavailable,readerError};
 }
-module.exports={choices,videoState,control};
+module.exports={visibleError,choices,videoState,control};

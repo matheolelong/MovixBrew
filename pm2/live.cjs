@@ -43,7 +43,7 @@ async function run(){
      }
      if(u.pathname==='/control'&&r.ok()){
       const d=await r.json().catch(()=>null);
-      const stage=JSON.stringify([d?.stage,d?.pending,d?.list,d?.unavailable]);
+      const stage=JSON.stringify([d?.stage,d?.readerError,d?.pending,d?.list,d?.unavailable]);
       if(stage!==lastStage&&d){console.log(id,Date.now()-began,'ms',stage);lastStage=stage}
       if(d?.direct||d?.unavailable||u.searchParams.get('op')==='select')
        console.log(id,Math.round((Date.now()-began)/1000)+'s',u.searchParams.get('label'),d?.direct?(d.direct.hls?'HLS':'file'):d?.unavailable?'no direct URL':'select')

@@ -2,6 +2,31 @@
  if(!/[?&]cinema=1(?:&|$)/.test(location.search))return;
  function el(id){return document.getElementById(id)}
  var launching=false,lastLaunch=-10000,launchCount=0,manual=false;
+ var known=[],recovering=false,reopens=0,waitingForMenu=0,lastMenu='';
+ function rememberReaders(readers){
+  readers.forEach(function(n){
+   var key=readerKey(n);
+   if(known.indexOf(key)<0)known.push(key)
+  })
+ }
+ function remaining(){return known.filter(function(k){return attempted.indexOf(k)<0})}
+ function rank(n){return /^mov\b/i.test(n)?0:/^uqload\b/i.test(n)?1:2}
+ function recover(root,folders,readers){
+  var pending=remaining();
+  if(!pending.length){recovering=false;return false}
+  var candidates=readers.filter(function(n){return pending.indexOf(readerKey(n))>=0});
+  if(candidates.length){
+   candidates.sort(function(a,b){return rank(a)-rank(b)});
+   chooseItem(candidates[0]);return true
+  }
+  // The reader popover closes on selection. Reopen its parent, keeping the queue.
+  if(reopens>=4){known=[];recovering=false;return false}
+  var folder=folders.filter(function(n){return n===group})[0];
+  var target=folder||(!folders.length&&root);
+  if(waitingForMenu>0&&(!target||target===lastMenu)){waitingForMenu--;return true}
+  if(!target){if(++reopens<4)return true;known=[];recovering=false;return false}
+  reopens++;lastMenu=target;waitingForMenu=3;chooseItem(target,true);return true
+ }
  var ticks=0,attempted=[],opens=0,group='',nextTry=0,progress=-1,stalled=0;
  var panel=el('panel'),note=el('note'),opts=el('options'),bar=el('bar');
  var menu=true,site=false,locked=false,media=null,index=0,labels=[],buttons=[],lastKey='',busy=false,expanding=0,until=0,showAt=0,expanded=false;
@@ -82,7 +107,7 @@
  }
  function groupsForMov(names){return names.filter(function(n){return /\bfstream\b/i.test(n)&&attempted.indexOf('|'+n)<0})[0]}
  function readerKey(name){return group+'|'+name.replace(/\s+En cours$/i,'')}
- function chooseItem(name){
+ function chooseItem(name,reopen){
   manual=false;
   if(name==='Relancer'){location.reload();return}
   ticks=0;nextTry=0;stalled=0;progress=-1;
@@ -91,10 +116,15 @@
   if(name==='Reprendre'){
    showAt=0;locked=false;expanded=false;poll();return
   }
-  if(/^sources?\b/i.test(name)){opens++;group=''}
-  else {attempted.push(/^lecteurs?\s+[^0-9]/i.test(name)?'|'+name:readerKey(name));if(/^lecteurs?\s+[^0-9]/i.test(name)){group=name;opens=0}}
-  locked=true;note.textContent='Préparation de la vidéo…';
+  if(!reopen){
+   recovering=false;reopens=waitingForMenu=0;
+   if(/^lecteurs?\s+[^0-9]/i.test(name)||/^sources?\b/i.test(name))known=[]
+  }
+  if(!reopen&&/^sources?\b/i.test(name)){opens++;group=''}
+  else if(!reopen){attempted.push(/^lecteurs?\s+[^0-9]/i.test(name)?'|'+name:readerKey(name));if(/^lecteurs?\s+[^0-9]/i.test(name)){group=name;opens=0}}
+  launching=true;locked=true;note.textContent='Préparation de la vidéo…';
   request('select',name,function(d){
+   launching=false;
    if(!d){locked=false;note.textContent='Choix indisponible. Essaie un autre lecteur.';return}
    locked=false;index=0;expanded=false;showAt=0;media=null;labels=[];paint()
   })
@@ -123,6 +153,15 @@
     var root=labels.filter(function(n){return /^sources?\b/i.test(n)})[0];
     var folders=labels.filter(function(n){return /^lecteurs?\s+[^0-9]/i.test(n)});
     var readers=labels.filter(function(n){return /^(vodix|swiftflux|voe|uqload|bysebuho|vidara|embedorigin|emmmmbed|lulustream|wishonly|coflix|smoothpre|doodstream|lplaygo|savefiles|vidmoly|hanerix|anonmp4|frstream|dropload|supervideo|mixdrop|vidzy|vidy|111movies|videasy|vidlink|vidsrc\.(?:io|wtf)|movix|mov|fstream|swiftflow|miammiam|frembed|multi|lynx|viper|omega|kisskh|ibdov|lecteur [0-9])/i.test(n)});
+    if(!media){
+     rememberReaders(readers);
+     var hardError=d.readerError&&ticks>=2;
+     if(hardError)ticks=Math.max(ticks,12);
+     if((recovering||ticks>=12)&&remaining().length){
+      recovering=true;
+      if(recover(root,folders,readers))return
+     }
+    }
     var current=readers.filter(function(n){return /\bEn cours$/i.test(n)})[0];
     var vodix=readers.filter(function(n){return /^vodix\b/i.test(n)&&attempted.indexOf(readerKey(n))<0})[0];
     // Give an already mounted player the first chance, before opening Sources.
@@ -133,9 +172,9 @@
     var mov=readers.filter(function(n){return /^mov\b/i.test(n)})[0];
     var preferred=mov&&mov!==current&&attempted.indexOf(readerKey(mov))<0;
     var activeChoice=readers.some(function(n){return attempted.indexOf(readerKey(n))>=0});
-    if(!media&&vodix&&!current&&!activeChoice&&!blocked&&attempted.length<10){chooseItem(vodix);return}
+    if(!media&&vodix&&!current&&!activeChoice&&!blocked&&attempted.length<128){chooseItem(vodix);return}
     // Reach Mov without waiting for the default Vidzy iframe to time out.
-    if(!media&&attempted.length<10&&!activeChoice&&!(d.list||[]).some(function(n){return /publicité|^lecture$/i.test(n)})){
+    if(!media&&attempted.length<128&&!activeChoice&&!(d.list||[]).some(function(n){return /publicité|^lecture$/i.test(n)})){
      if(preferred&&(!current||/^vidzy\b/i.test(current))){chooseItem(mov);return}
      var nativeGroup=folders.filter(function(n){return /\bmovix\b/i.test(n)&&attempted.indexOf('|'+n)<0})[0];
      if(!readers.length&&!group&&nativeGroup){chooseItem(nativeGroup);return}
@@ -149,10 +188,10 @@
      request('advance','',function(){});
     }
     var loading=(d.pending||current)&&ticks<12;
-    if(!media&&!loading&&attempted.length<10){
-     if(ticks>=2&&groups.length&&!readers.length&&(!group||ticks>=7)){chooseItem(groups[0]);return}
+    if(!media&&!loading&&attempted.length<128){
+     if(!remaining().length&&ticks>=2&&groups.length&&!readers.length&&(!group||ticks>=7)){chooseItem(groups[0]);return}
      if(ticks>=2&&group&&fresh.length&&!readers.some(function(n){return attempted.indexOf(readerKey(n))>=0})){chooseItem(fresh[0]);return}
-     if(root&&!folders.length&&!readers.length&&opens<3&&ticks>=(group||attempted.length?10:2)){chooseItem(root);return}
+     if(!remaining().length&&root&&!folders.length&&!readers.length&&opens<3&&ticks>=(group||attempted.length?10:2)){chooseItem(root);return}
     }
     
     if(!media&&!labels.length&&!attempted.length&&!blocked&&ticks<45){
@@ -161,7 +200,7 @@
     }
     if((!media&&ticks>=12||media&&!media.full&&ticks>=13||stalled>=14)&&ticks>=nextTry){
      var other=fresh.concat(groups);
-     if(other.length&&attempted.length<10){menu=true;chooseItem(other[0]);return}
+     if(other.length&&attempted.length<128){menu=true;chooseItem(other[0]);return}
      menu=true;locked=true;request('menu','',function(){})
     }
    }
