@@ -1,0 +1,84 @@
+'use strict';
+// A single playback session. Never accept an upstream URL from a client.
+const https=require('node:https'),dns=require('node:dns').promises;
+const {pipeline}=require('node:stream/promises');
+const {randomUUID}=require('node:crypto');
+function publicIP(ip){
+ const [a,b,c]=ip.split('.').map(Number);
+ return a>0&&a<224&&a!==10&&a!==127&&!(a===100&&b>=64&&b<=127)&&
+ !(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&
+ !(a===192&&(b===168||b===0||b===88&&c===99))&&
+ !(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113);
+}
+function safe(url){
+ const u=new URL(url);
+ if(u.protocol!=='https:'||u.port||u.username||u.password||!u.hostname.includes('.')||u.href.length>8192)throw Error('origin');
+ return u;
+}
+async function upstream(url,range,signal,hops=0){
+ const u=safe(url);
+ const {address}=await dns.lookup(u.hostname,{family:4});
+ if(!publicIP(address))throw Error('origin');
+ const response=await new Promise((resolve,reject)=>{
+  const req=https.get(u,{agent:false,family:4,lookup:(_,opts,cb)=>opts?.all?cb(null,[{address,family:4}]):cb(null,address,4),
+   signal,headers:range?{Range:range}:{}},resolve);
+  req.setTimeout(15000,()=>req.destroy(Error('timeout')));
+  req.on('error',reject);
+ });
+ if([301,302,303,307,308].includes(response.statusCode)&&response.headers.location){
+  response.destroy();
+  if(hops>=3)throw Error('redirect limit');
+  return upstream(new URL(response.headers.location,u).href,range,signal,hops+1);
+ }
+ response.finalURL=u.href;
+ return response;
+}
+function rewrite(body,link){
+ if(!body.trimStart().startsWith('#EXTM3U')||/#EXT-X-(?:SESSION-)?KEY:|#EXT-X-CONTENT-STEERING:/i.test(body))throw Error('unsupported playlist');
+ return body.split(/\r?\n/).map(line=>{
+  const t=line.trim();
+  if(!t)return '';
+  if(t[0]!=='#')return link(t);
+  return t.replace(/\bURI="([^"]+)"/g,(_,uri)=>'URI="'+link(uri)+'"');
+ }).join('\n');
+}
+function create(){
+ const urls=new Map(),ids=new Map();
+ function register(url,hls=false){
+  const u=safe(url);
+  if(ids.has(u.href))return ids.get(u.href);
+  if(ids.size>=16000)throw Error('playlist limit');
+  const id=randomUUID()+(hls||/\.m3u8$/i.test(u.pathname)?'.m3u8':'.bin');
+  ids.set(u.href,id);urls.set(id,u.href);return id;
+ }
+ async function serve(req,res,id){
+  const url=urls.get(id);
+  if(!url){res.writeHead(404);res.end();return}
+  const abort=new AbortController();
+  res.once('close',()=>abort.abort());
+  const range=req.headers.range;
+  if(range&&!/^bytes=(?:\d+-\d*|-\d+)$/.test(range)){res.writeHead(416);res.end();return}
+  const r=await upstream(url,range,abort.signal);
+  try{
+   if(r.statusCode===416){res.writeHead(416);res.end();return}
+   if(![200,206].includes(r.statusCode))throw Error('upstream HTTP '+r.statusCode);
+   const mime=(r.headers['content-type']||'').split(';')[0].toLowerCase();
+   res.setHeader('X-Content-Type-Options','nosniff');
+   res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
+   if(id.endsWith('.m3u8')||mime.includes('mpegurl')){
+    let body='';r.setEncoding('utf8');
+    for await(const part of r){body+=part;if(body.length>1500000)throw Error('playlist limit')}
+    const out=rewrite(body,uri=>register(new URL(uri,r.finalURL).href));
+    res.setHeader('Content-Type','application/vnd.apple.mpegurl');res.end(out);return;
+   }
+   if(!/^(video\/(mp4|mp2t|webm|iso.segment)|audio\/(aac|mp4|mpeg)|application\/octet-stream|text\/vtt)$/.test(mime))throw Error('unsupported media type');
+   res.statusCode=r.statusCode;
+   res.setHeader('Content-Type',mime);
+   for(const name of ['content-length','content-range','accept-ranges'])if(r.headers[name])res.setHeader(name,r.headers[name]);
+   if(req.method==='HEAD'){res.end();return}
+   await pipeline(r,res);
+  }finally{r.destroy()}
+ }
+ return {serve,register};
+}
+module.exports={create};

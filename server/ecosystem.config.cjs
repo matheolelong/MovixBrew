@@ -1,0 +1,1 @@
+module.exports={apps:[{name:'movix-tv-native',cwd:__dirname,script:'app.cjs',instances:1,env:{PORT:8792}}]};

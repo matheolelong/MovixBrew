@@ -1,0 +1,41 @@
+'use strict';
+const fs=require('node:fs');
+const {sources}=require('./providers.cjs');
+async function run(){
+ function check(x,msg){if(!x)throw Error(msg)}
+ const api=[];
+ const m=await sources('movie/1','',async url=>{
+  api.push(url);
+  if(url.includes('fstream/'))return {players:{VFF:[{m3u8Url:'https://example.org/a.m3u8'}]}};
+  throw Error('502')
+ });
+ check(api.length===6&&m.length===1&&m[0].hls,'movie');
+ const tv=await sources('tv/4','3-2',async url=>url.includes('season/2?episode=3')?{episodes:{3:{languages:{VF:[{url:'https://example.org/b.mp4'}]}}}}:{});
+ check(tv.length===1&&!tv[0].hls,'episode');
+ let down,els={},calls=[],store={};
+ class El{
+  constructor(){this.style={};this.children=[]}
+  appendChild(x){this.children.push(x);return x}
+  set innerHTML(v){this.children=[]}
+  set id(v){els[v]=this}
+  removeAttribute(){} load(){} pause(){this.paused=true}
+  play(){this.paused=false;this.duration=600;this.currentTime=1;this.onplaying()}
+  click(){this.onclick()}
+ }
+ const doc={getElementById:id=>els[id]||(els[id]=new El()),createElement:()=>new El(),addEventListener:(_,fn)=>down=fn};
+ class X{
+  open(_,url){this.url=url;calls.push(url)}
+  send(){
+   const item={id:'movie/1',title:'Film'};
+   this.responseText=JSON.stringify(this.url.startsWith('page')?[{name:'Tendances',items:[item]}]:
+    this.url.startsWith('details')?item:[{url:'media/example.mp4',label:'test'}]);
+   this.onload()
+  }
+ }
+ Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))({},doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,()=>1,()=>1,()=>{});
+ const press=(...keys)=>keys.forEach(keyCode=>down({keyCode,preventDefault(){}}));
+ press(13,13);check(els.video.src==='media/example.mp4','play');press(39,13);check(els.video.currentTime===11&&els.video.paused,'remote');
+ press(10009,10009,37,40,13);check(calls.at(-1)==='page?id=1','rail');
+ console.log('TV simulation OK')
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

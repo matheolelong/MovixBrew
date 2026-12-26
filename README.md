@@ -1,7 +1,46 @@
-# Movix Salon 0.4.1
+# Movix TV pour Tizen — bêta indépendante
 
-Le module GitHub matheolelong/MovixBrew@salon utilise maintenant le type app. TizenBrew sert salon.html localement. Le lanceur affiche son état avant la première requête à Debian. Il ouvre automatiquement le site HTTPS quand le test réussit. Le sous-réseau autorisé se configure sur Debian dans lan.conf et Caddy.
+Ce dossier est autonome. Aucun fichier de salon ou salon-v2 à installer. Le lanceur TizenBrew ouvre https://matheolelong.ddns.net:8081/movix/ . Ce chemin affiche encore l'ancien service tant que Caddy n'a pas été modifié. La branche de cette version est **tv-native**.
 
-Pour une mise à jour depuis la version 0.4.0, lire pm2/MISE-A-JOUR.md. Pour une première installation, lire pm2/INSTALLATION.md. Le serveur PM2 est dans pm2/. La branche main est indépendante.
+## Installation Debian
 
-Tous les appareils autorisés partagent le même navigateur et peuvent contrôler la lecture. Ne partagez ce réseau qu'avec des appareils de confiance. La liste et l'historique restent locaux à chaque navigateur et origine. Ne saisissez pas de données sensibles dans le navigateur partagé.
+Node 20 ou plus récent et PM2. Travailler dans un dossier séparé.
+
+```sh
+git clone --branch tv-native --single-branch https://github.com/matheolelong/MovixBrew.git MovixTV
+cd MovixTV/server
+npm install --omit=dev --ignore-scripts
+npm test
+read -rsp 'Clé API v3 TMDB : ' MOVIX_TMDB_KEY
+echo
+export MOVIX_TMDB_KEY
+pm2 start ecosystem.config.cjs
+unset MOVIX_TMDB_KEY
+curl -fsS -H 'X-Movix-Peer: 192.168.5.50' 'http://127.0.0.1:8792/page?id=0'
+```
+
+La commande doit renvoyer des rangées de films. Un tableau vide ou une erreur indique que le catalogue est indisponible. Clé personnelle à obtenir dans [TMDB](https://www.themoviedb.org/settings/api). Ne pas la commiter. PM2 conserve les variables du processus. Après validation, sauvegarder la configuration PM2 selon les habitudes du serveur.
+
+Pour tester séparément, ajouter ce bloc avant le handle par défaut du site Caddy sur 8081, sans remplacer le bloc de production.
+
+```caddy
+handle_path /movix-test/* {
+    reverse_proxy 127.0.0.1:8792 {
+        header_up X-Movix-Peer {remote_host}
+    }
+}
+```
+
+Vérifier et recharger Caddy. Tester https://matheolelong.ddns.net:8081/movix-test/ depuis le LAN. Le serveur écoute uniquement en local et accepte le préfixe 192.168.5. par défaut. Caddy doit écraser le champ X-Movix-Peer avec l'adresse réelle. Pour la mise en service après validation, basculer uniquement le port du proxy /movix/ vers 8792 avec le même en-tête. Le module salon déjà installé peut continuer à utiliser cette URL. Pour revenir en arrière, restaurer le port précédent.
+
+## Utilisation
+
+Gauche depuis la première affiche ouvre la navigation. Haut et bas changent de rangée. OK ouvre la fiche. Dans le lecteur, OK bascule la pause, gauche et droite déplacent de dix secondes, haut ouvre les sources. Retour ferme le panneau ou revient à l'écran précédent.
+
+## Périmètre
+
+Catalogue TMDB français, fiches, saisons, épisodes, distribution, suggestions, recherche, liste et progression locales. Six routes de sources Movix sont interrogées en parallèle. Liens directs MP4 et HLS non chiffrés seulement. Aucune page de lecteur externe. Pas de compte, profils, Vodix, extracteurs Android, sélection de pistes, décodeur FFmpeg ou synchronisation. Les services tiers peuvent ne renvoyer aucune source lisible. AVPlay est tenté si exposé par l'hôte. Sinon HTML5 ou hls.js. Le test automatisé simule le réseau et les commandes et ne confirme pas une lecture réelle. Aucun test matériel réalisé.
+
+## Crédits
+
+Adaptation non commerciale de [Movix TV par les contributeurs Movix](https://github.com/movixstream/MovixOpenSource/tree/main/app-tv), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Nouvelle interface HTML/CSS/JavaScript adaptée de Rail, BrowseScreen, Theme et Cards, services Node adaptés de RowRegistry, SourceRepository et SourceParsers. Marque M convertie du dessin Android de Movix en SVG, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), même licence pour cette adaptation du logo. Le relais HTTPS reprend les contrôles réseau de MovixBrew. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.

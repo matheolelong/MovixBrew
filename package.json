@@ -1,9 +1,8 @@
 {
-  "name": "movix-salon",
-  "version": "0.4.1",
+  "name": "movix-tv-tizen",
+  "version": "1.0.0-beta.1",
   "packageType": "app",
-  "appName": "Movix Salon",
-  "appPath": "salon.html",
-  "description": "Diagnostic réseau et accès à Movix sur le réseau local.",
+  "appName": "Movix TV",
+  "appPath": "launch.html",
   "keys": []
 }
