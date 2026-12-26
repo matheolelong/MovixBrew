@@ -9,9 +9,14 @@ async function json(url,ms=2400){
  for await(const part of res.body){if((size+=part.length)>2000000)throw Error('response limit');chunks.push(part)}
  return JSON.parse(Buffer.concat(chunks).toString())
 }
+function quality(value){
+ const t=String(value||'');
+ const match=t.match(/(?:^|[^\d])(2160|1440|1080|720|576|540|480|360|240)p?(?!\d)/i);
+ return match?Number(match[1]):/\b(?:4k|uhd)\b/i.test(t)?2160:0
+}
 function parse(body,episode,provider,stats={}){
  const found=[];
- function add(raw,format='',lang=''){
+ function add(raw,format='',lang='',hint=''){
   if(!raw)return;
   try{
    const u=new URL(raw);
@@ -20,22 +25,23 @@ function parse(body,episode,provider,stats={}){
    if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){
     stats.embeds=true;
     const host=u.hostname.toLowerCase().replace(/^www\./,'');
-    if(/^(vidzy\.org|uqload\.(?:cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
+    if(/^(vidzy\.org|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
        &&u.pathname!=='/'&&!/\.(?:js|exe|apk|zip|html?\.zip)$/i.test(u.pathname)){
-     found.push({url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
+     found.push({height:quality(hint||lang),url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
     }
     return}
-   found.push({url:u.href,hls,rank:/vost|voeng/i.test(lang)?1:0})
+   found.push({height:quality(hint||lang),url:u.href,hls,rank:/vost|voeng/i.test(lang)?1:0})
   }catch{}
  }
  const list=x=>Array.isArray(x)?x:[];
  function item(s,lang){
   if(typeof s==='string')return add(s,'',lang);
   if(!s)return;
-  add(s.m3u8Url,'hls',lang);
-  add(s.url||s.link||s.decoded_url,s.format||s.type||'',lang)
+  const hint=s.height||s.resolution||s.quality||s.label||s.name;
+  add(s.m3u8Url,'hls',lang,hint);
+  add(s.url||s.link||s.decoded_url,s.format||s.type||'',lang,hint)
  }
- for(const s of list(body?.sources))if(s)add(s.url,s.format||s.type||(['purstream','kisskh'].includes(provider)?'hls':''),s.name);
+ for(const s of list(body?.sources))if(s)add(s.url,s.format||s.type||(['purstream','kisskh'].includes(provider)?'hls':''),s.name,s.height||s.resolution||s.quality||s.name);
  for(const [lang,entries] of Object.entries(body?.links||{}))for(const s of list(entries))item(s,lang);
  if(provider==='drama')for(const s of list(body?.data))item(s,'vostfr');
  const data=Array.isArray(body?.data)?body.data[0]:body?.data;
@@ -49,9 +55,9 @@ function parse(body,episode,provider,stats={}){
  for(const [lang,list] of Object.entries(players||{})){
   if(Array.isArray(list))for(const entry of list)item(entry,lang)
  }
- return found.sort((a,b)=>a.rank-b.rank)
+ return found.sort((a,b)=>b.height-a.height||a.rank-b.rank)
 }
-async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
+async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,config={}){
  const movie=/^movie\/(\d+)$/.exec(path),tv=/^tv\/(\d+)$/.exec(path);
  const ep=/^(\d+)-(\d+)$/.exec(action);
  if(!movie&&!(tv&&ep))return Promise.resolve([]);
@@ -82,11 +88,47 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
   }
  }
  const jobs=routes.map(read);
+ const tmdb=(movie||tv)[1];
+ if(config.vidzy)jobs.push((async()=>{
+  const data=await get('https://vidzy.org/api/'+tmdb,1700);
+  if(data?.available!==true||String(data.tmdb_id)!==tmdb||
+   !(movie?data.detectedType==='movie':['tv','serie','series'].includes(data.detectedType)))return;
+  const path=movie?'movie/'+tmdb:'serie/'+tmdb+'/'+ep[2]+'/'+ep[1];
+  frames.push({provider:'vidzy',host:'vidzy.org',official:true,embed:true,rank:0,
+   url:'https://vidzy.org/'+path+'?autoplay=1&color=dc2626&hide=download,cast'})
+ })().catch(()=>{}));
  if(movie&&imdb)jobs.push(Promise.resolve(imdb).then(x=>/^tt\d+$/.test(x)?read('imdb/movie/'+x):null).catch(()=>{}));
  await Promise.all(jobs);
+ // Optional account access is restricted to explicitly configured file codes.
+ if(config.key&&config.files){
+  const codes=new Map();
+  for(const s of frames)if(s.host.startsWith('uqload.')){
+   const code=/^\/(?:embed-)?([a-z0-9]{12})(?:\.html|\/|$)/i.exec(new URL(s.url).pathname)?.[1];
+   if(code&&config.files.has(code))codes.set(code,s.rank)
+  }
+  await Promise.all([...codes].slice(0,2).map(async([code,rank])=>{
+   try{
+    const reply=await get('https://uqload.vc/api/file/direct_link?key='+encodeURIComponent(config.key)+'&hls=1&file_code='+code,2200);
+    if(Number(reply.status)!==200||!reply.result)return;
+    const r=reply.result;
+    if(config.minutes&&Number(r.file_length)>0&&Number(r.file_length)<config.minutes*48)return;
+    const versions=Array.isArray(r.versions)?r.versions.slice():[];
+    versions.sort((a,b)=>Number(b.size)-Number(a.size));
+    const links=[{url:r.hls_direct,hls:true},...versions.map(v=>({url:v.url,hls:false,height:quality(v.height||v.quality)}))];
+    for(const link of links){
+     if(!link.url||seen.has(link.url))continue;
+     const u=new URL(link.url);
+     if(u.protocol!=='https:'||u.port||u.username||u.password||!u.hostname.includes('.')||u.href.length>8192)continue;
+     seen.add(link.url);
+     const entry={...link,rank,provider:'uqload'};
+     result.push(entry);emit(entry)
+    }
+   }catch{}
+  }))
+ }
  // Append only after all direct candidates, keeping previous indices stable.
- const priority=s=>s.rank*10+(/^uqload/.test(s.host)?0:/^vidzy/.test(s.host)?1:2);
- frames.sort((a,b)=>priority(a)-priority(b));
+ const priority=s=>s.host.startsWith('uqload.')?0:s.official?1:2;
+ frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0));
  const hosts=new Set();
  for(const entry of frames){
   if(hosts.has(entry.host))continue;
@@ -95,4 +137,9 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
  for(const entry of frames)if(!result.includes(entry)&&result.length<20){result.push(entry);emit(entry)}
  return result
 }
-module.exports={sources,json,parse};
+function order(a,b){
+ const score=s=>s.height||(s.hls?650:500);
+ const pref=s=>s.provider==='purstream'?0:s.provider==='uqload'?1:2;
+ return Number(!!a.embed)-Number(!!b.embed)||(a.embed?0:score(b)-score(a)||a.rank-b.rank||pref(a)-pref(b))
+}
+module.exports={sources,json,parse,order};

@@ -44,3 +44,11 @@ Catalogue TMDB français, fiches, saisons, épisodes, distribution, suggestions,
 ## Crédits
 
 Adaptation non commerciale de [Movix TV par les contributeurs Movix](https://github.com/movixstream/MovixOpenSource/tree/main/app-tv), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Nouvelle interface HTML/CSS/JavaScript adaptée de Rail, BrowseScreen, Theme et Cards, services Node adaptés de RowRegistry, SourceRepository et SourceParsers. Marque M convertie du dessin Android de Movix en SVG, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), même licence pour cette adaptation du logo. Le relais HTTPS reprend les contrôles réseau de MovixBrew. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.
+
+## Qualité et priorité
+
+Le serveur regroupe les premières réponses directes pendant 300 ms au maximum, ou 950 ms si la première annonce moins de 720p. La recherche se termine plus tôt si toutes les réponses arrivent. Il préfère les résolutions annoncées les plus élevées avec priorité à Purstream à qualité et langue égales. Les réponses plus tardives restent accessibles dans le menu. Le relais HLS classe les variantes par nombre de pixels puis débit. AVPlay et hls.js demandent le meilleur niveau initial. Le débit reste adaptatif et les dimensions décodées sont affichées si disponibles.
+
+En l’absence de source directe, priorité aux cadres Uqload puis à l’intégration Vidzy TV si son API par identifiant TMDB confirme le titre. L’autoplay reste soumis aux règles du navigateur. Les lecteurs tiers contrôlent leur qualité. La TV contacte ces hébergeurs lors de l'ouverture du cadre.
+
+Option Uqload pour les fichiers dont vous avez les droits et un compte Premium avec bande passante disponible. Configurer côté serveur UQLOAD_API_KEY et UQLOAD_ALLOWED_FILES (codes de fichiers autorisés séparés par des virgules). Sans ces deux variables, aucun appel Premium. L'API peut consommer du quota. Seules les réponses HTTPS sont acceptées. Ne pas publier la clé. Cette option ne donne pas de droits sur les fichiers tiers. Documentation : https://uqload.vc/api.html et https://api.vidzy.org/

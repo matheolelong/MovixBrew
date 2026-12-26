@@ -33,10 +33,26 @@ async function upstream(url,range,signal,hops=0){
  response.finalURL=u.href;
  return response;
 }
+// Keep every rendition and audio group, only change the initial preference.
+function bestFirst(body){
+ if(!body.includes('#EXT-X-STREAM-INF:'))return body;
+ const lines=body.split(/\r?\n/),variants=[];
+ for(let i=0;i<lines.length;i++){
+  const tag=lines[i].trim();
+  if(!tag.startsWith('#EXT-X-STREAM-INF:'))continue;
+  const url=lines[i+1]?.trim();
+  if(!url||url.startsWith('#'))return body;
+  const size=/RESOLUTION=(\d+)x(\d+)/i.exec(tag);
+  variants.push({index:i,tag,url,pixels:size?Number(size[1])*Number(size[2]):0,rate:Number(/(?:[:,])BANDWIDTH=(\d+)/.exec(tag)?.[1]||0)});
+ }
+ const ordered=variants.slice().sort((a,b)=>b.pixels-a.pixels||b.rate-a.rate);
+ variants.forEach(({index},i)=>{lines[index]=ordered[i].tag;lines[index+1]=ordered[i].url});
+ return lines.join('\n')
+}
 function rewrite(body,link){
  if(!body.trimStart().startsWith('#EXTM3U')||/#EXT-X-(?:SESSION-)?KEY:|#EXT-X-CONTENT-STEERING:/i.test(body))throw Error('unsupported playlist');
  let variant=false;
- return body.split(/\r?\n/).map(line=>{
+ return bestFirst(body).split(/\r?\n/).map(line=>{
   const t=line.trim();
   if(!t)return '';
   if(t[0]!=='#'){const out=link(t,variant);variant=false;return out}
@@ -102,4 +118,4 @@ async function deadFrame(url,open=upstream){
  try{return await Promise.race([probe(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1400)})])}
  finally{clearTimeout(timeout);abort.abort()}
 }
-module.exports={create,deadFrame};
+module.exports={create,deadFrame,bestFirst};

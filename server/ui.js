@@ -150,6 +150,7 @@ function openSamsung(path){
   document.body.insertBefore(obj,html);html.style.display='none';document.body.style.background='transparent';
   v=proxy;
   api.open(link.href);
+  if(options[active]&&options[active].hls)try{api.setStreamingProperty('ADAPTIVE_INFO','STARTBITRATE=HIGHEST')}catch(ignore){}
   api.setDisplayRect(0,0,1920,1080);
   api.setListener({
    onerror:failedAV,
@@ -166,7 +167,7 @@ function clock(t){t=Math.floor(t||0);return Math.floor(t/60)+':'+('0'+t%60).slic
 function progress(){
  if(!playing||!started)return;
  var t=v.currentTime||0,d=isFinite(v.duration)?v.duration:0;
- $('time').textContent=clock(t)+' / '+clock(d)+'      '+(v.paused?'Pause':'Lecture')+'     ·     ↑ Lecteurs     ·     ← → 10 s';
+ $('time').textContent=(v.videoWidth&&v.videoHeight?v.videoWidth+' × '+v.videoHeight+'   ·   ':'')+clock(t)+' / '+clock(d)+'      '+(v.paused?'Pause':'Lecture')+'     ·     ↑ Lecteurs     ·     ← → 10 s';
  $('fill').style.width=(d?100*t/d:0)+'%';
  if(t>5&&d>0&&Date.now()-saveAt>4000){
   saveAt=Date.now();
@@ -306,8 +307,17 @@ function start(i,mode,manual){
    function attach(){
     if(id!==attempt)return;
     if(!window.Hls||!Hls.isSupported()){next();return}
-    hls=new Hls({maxBufferLength:20,enableWorker:false});
-    hls.on(Hls.Events.ERROR,function(_,e){if(e.fatal)next(e.response&&e.response.code?("HTTP "+e.response.code):e.details)});hls.on(Hls.Events.MANIFEST_PARSED,function(){if(id===attempt)resume()});
+    hls=new Hls({autoStartLoad:false,maxBufferLength:20,enableWorker:false});
+    hls.on(Hls.Events.ERROR,function(_,e){if(e.fatal)next(e.response&&e.response.code?("HTTP "+e.response.code):e.details)});hls.on(Hls.Events.MANIFEST_PARSED,function(){
+     if(id!==attempt)return;
+     var best=0;
+     function weight(level){return (level.width||0)*(level.height||0)}
+     hls.levels.forEach(function(level,n){
+      var prev=hls.levels[best];
+      if(weight(level)>weight(prev)||weight(level)===weight(prev)&&level.bitrate>prev.bitrate)best=n
+     });
+     hls.startLevel=best;hls.startLoad(-1);resume()
+    });
     hls.loadSource(src.url);hls.attachMedia(v)
    }
    if(window.Hls)attach();else{var script=add(document.body,'script');script.onload=attach;script.onerror=next;script.src='hls.js'}

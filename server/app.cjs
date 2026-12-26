@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),http=require('node:http'),{randomUUID}=require('node:crypto');
-const {sources,json}=require('./providers.cjs'),media=require('./media.cjs');
+const {sources,json,order}=require('./providers.cjs'),media=require('./media.cjs');
 const key=process.env.MOVIX_TMDB_KEY||process.env.VITE_TMDB_API_KEY;
 const origin=process.env.TV_ORIGIN||'https://matheolelong.ddns.net:8081';
 const lan=process.env.TV_LAN||'192.168.5.';
@@ -89,15 +89,29 @@ async function handle(req,res){
   sessions.set(sid,session);
   let notify;
   const first=new Promise(resolve=>{notify=resolve});
-  const lookup=sources(id,ep,json,s=>{
-   if(s.embed){
-    if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,check:true,url:s.url});
-    return
+  const staged=[];
+  let published=false,delay;
+  function flush(){
+   clearTimeout(delay);
+   for(const s of staged.splice(0).sort(order)){
+    const quality=s.height?' · '+s.height+'p':'';
+    if(s.embed){
+     if(q.get('frames')==='1')items.push({label:(s.official?'Vidzy TV':s.host)+(s.rank?' · VO':'')+quality,embed:true,check:true,url:s.url});
+    }else{
+     const mediaId=relay.register(s.url,s.hls);
+     items.push({label:s.provider+(s.rank?' · VO':'')+quality,height:s.height||0,hls:s.hls,url:'media/'+sid+'/'+mediaId})
+    }
    }
-   const mediaId=relay.register(s.url,s.hls);
-   items.push({label:s.provider+(s.rank?' · VO':''),hls:s.hls,url:'media/'+sid+'/'+mediaId});
-   notify()
-  },stats,cache.get(id)?.data?.imdb).finally(()=>{session.done=true;notify()});
+   published=true;notify()
+  }
+  const details=cache.get(id)?.data;
+  const config={vidzy:q.get('frames')==='1',minutes:details?.duration,key:process.env.UQLOAD_API_KEY,
+   files:new Set((process.env.UQLOAD_ALLOWED_FILES||'').split(',').map(x=>x.trim()))};
+  const lookup=sources(id,ep,json,s=>{
+   staged.push(s);
+   if(published)flush();
+   else if(!delay&&!s.embed)delay=setTimeout(flush,s.height&&s.height<720?950:300)
+  },stats,details?.imdb,config).finally(()=>{session.done=true;flush()});
   if(!q.has('progressive')){await lookup;return send(200,items)}
   await first;
   return send(200,{sid,items,stats,done:session.done})
