@@ -91,7 +91,7 @@ async function handle(req,res){
   const first=new Promise(resolve=>{notify=resolve});
   const lookup=sources(id,ep,json,s=>{
    if(s.embed){
-    if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,url:s.url});
+    if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,check:true,url:s.url});
     return
    }
    const mediaId=relay.register(s.url,s.hls);
@@ -101,6 +101,13 @@ async function handle(req,res){
   if(!q.has('progressive')){await lookup;return send(200,items)}
   await first;
   return send(200,{sid,items,stats,done:session.done})
+ }
+ if(p==='/check'){
+  const session=sessions.get(q.get('sid')),item=session?.items[Number(q.get('n'))];
+  if(!session||session.peer!==peer||!item?.embed)return send(404,{});
+  session.checks??=new Map();
+  if(!session.checks.has(item.url))session.checks.set(item.url,media.deadFrame(item.url));
+  return send(200,{dead:await session.checks.get(item.url)})
  }
  if(p==='/more'){
   const sid=q.get('sid'),s=sessions.get(sid);

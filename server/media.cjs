@@ -83,4 +83,23 @@ function create(){
  }
  return {serve,register};
 }
-module.exports={create};
+// An iframe load event also fires for HTTP errors. Only skip confirmed failures.
+async function deadFrame(url,open=upstream){
+ const abort=new AbortController();
+ let r,timeout;
+ const probe=async()=>{
+  try{
+   r=await open(url,undefined,abort.signal);
+   if([404,410].includes(r.statusCode))return true;
+   if(r.statusCode!==200||!/^text\/html/i.test(r.headers['content-type']||''))return false;
+   let html='';
+   r.setEncoding('utf8');
+   for await(const part of r){html+=part;if(html.length>=131072)break}
+   const visible=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+   return /cette vid(?:é|&eacute;)o est momentan(?:é|&eacute;)ment indisponible|this video is (?:temporarily unavailable|no longer available)|this file has been deleted/i.test(visible)
+  }catch{return false}finally{r?.destroy()}
+ };
+ try{return await Promise.race([probe(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1400)})])}
+ finally{clearTimeout(timeout);abort.abort()}
+}
+module.exports={create,deadFrame};

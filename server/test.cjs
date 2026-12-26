@@ -26,7 +26,7 @@ async function run(){
  check(late.length===2&&late[1].hls,'late source');
  const embeds=await sources('movie/42','',async url=>url.includes('links/')?{data:{links:['https://vidzy.org/embed-demo','https://uqload.cx/embed-test.html','https://uqload.cx.example.org/embed','http://vidzy.org/test']}}:{});
  check(embeds.length===2&&embeds[0].host==='uqload.cx'&&embeds[1].embed,'allowed frames and ordering');
- let frameNode;
+ let frameNode,duration=600;
  let moreCallback,down,els={},calls=[],store={};
  class El{
   constructor(){this.style={};this.children=[]}
@@ -34,11 +34,11 @@ async function run(){
   setAttribute(k,v){this[k]=v}
   insertBefore(x){frameNode=x;this.appendChild(x)}
   removeChild(x){this.children=this.children.filter(a=>a!==x);if(x===frameNode)frameNode=null}
-  blur(){}
+  blur(){} focus(){}
   set innerHTML(v){this.children=[]}
   set id(v){els[v]=this}
   removeAttribute(){} load(){} pause(){this.paused=true}
-  play(){this.paused=false;this.duration=600;this.currentTime=1;this.onplaying()}
+  play(){this.paused=false;this.duration=duration;this.currentTime=1;this.onplaying()}
   click(){this.onclick()}
  }
  const doc={getElementById:id=>els[id]||(els[id]=new El()),createElement:()=>new El(),addEventListener:(_,fn)=>down=fn};
@@ -48,7 +48,7 @@ async function run(){
    if(this.url.startsWith('more?')){
     moreCallback=()=>{this.responseText=JSON.stringify({done:true,items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'},{url:'https://uqload.cx/embed-test.html',label:'test',embed:true}]});this.onload()};return
    }
-   const item={id:'movie/1',title:'Film'};
+   const item={id:'movie/1',title:'Film',duration:10};
    this.responseText=JSON.stringify(this.url.startsWith('page')?[{name:'Tendances',items:[item]}]:
     this.url.startsWith('details')?item:{items:[{url:'media/example.mp4',label:'test'}],done:false,sid:'session'});
    this.onload()
@@ -60,8 +60,15 @@ async function run(){
  els.video.onerror();check(els.notice.textContent.includes('autre lecteur'),'waiting');moreCallback();check(els.video.src==='media/second.mp4','late fallback');
  els.video.onerror();
  check(frameNode&&frameNode.src.includes('uqload.cx')&&!frameNode.sandbox.includes('popups'),'frame after failed direct');
+ const oldFrame=frameNode;
+ press(37,39);check(frameNode===oldFrame,'arrows must not switch player');
  press(38);check(els.panel.style.display==='block','source picker');press(10009);
  press(10009,10009,37,40,13);check(!frameNode,'frame cleanup');check(calls.at(-1)==='page?id=1','rail');
+ press(13,13);els.video.onerror();moreCallback();els.video.onerror();
+ press(38,38,13);check(!frameNode&&els.video.src==='media/second.mp4','manual picker');
+ press(10009);duration=180;press(13);moreCallback();
+ check(frameNode&&frameNode.src.includes('uqload.cx'),'skip incomplete video');
+ press(38,38,13);check(!frameNode&&els.notice.textContent.includes('Durée inhabituelle'),'manual override');
  console.log('TV simulation OK')
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
