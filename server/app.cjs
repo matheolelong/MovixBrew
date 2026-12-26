@@ -90,6 +90,10 @@ async function handle(req,res){
   let notify;
   const first=new Promise(resolve=>{notify=resolve});
   const lookup=sources(id,ep,json,s=>{
+   if(s.embed){
+    if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,url:s.url});
+    return
+   }
    const mediaId=relay.register(s.url,s.hls);
    items.push({label:s.provider+(s.rank?' · VO':''),hls:s.hls,url:'media/'+sid+'/'+mediaId});
    notify()

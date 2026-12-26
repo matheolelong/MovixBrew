@@ -24,10 +24,17 @@ async function run(){
  check(late.length===1,'early source');
  release();await work;
  check(late.length===2&&late[1].hls,'late source');
+ const embeds=await sources('movie/42','',async url=>url.includes('links/')?{data:{links:['https://vidzy.org/embed-demo','https://uqload.cx/embed-test.html','https://uqload.cx.example.org/embed','http://vidzy.org/test']}}:{});
+ check(embeds.length===2&&embeds[0].host==='uqload.cx'&&embeds[1].embed,'allowed frames and ordering');
+ let frameNode;
  let moreCallback,down,els={},calls=[],store={};
  class El{
   constructor(){this.style={};this.children=[]}
-  appendChild(x){this.children.push(x);return x}
+  appendChild(x){x.parentNode=this;this.children.push(x);return x}
+  setAttribute(k,v){this[k]=v}
+  insertBefore(x){frameNode=x;this.appendChild(x)}
+  removeChild(x){this.children=this.children.filter(a=>a!==x);if(x===frameNode)frameNode=null}
+  blur(){}
   set innerHTML(v){this.children=[]}
   set id(v){els[v]=this}
   removeAttribute(){} load(){} pause(){this.paused=true}
@@ -39,7 +46,7 @@ async function run(){
   open(_,url){this.url=url;calls.push(url)}
   send(){
    if(this.url.startsWith('more?')){
-    moreCallback=()=>{this.responseText=JSON.stringify({done:true,items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'}]});this.onload()};return
+    moreCallback=()=>{this.responseText=JSON.stringify({done:true,items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'},{url:'https://uqload.cx/embed-test.html',label:'test',embed:true}]});this.onload()};return
    }
    const item={id:'movie/1',title:'Film'};
    this.responseText=JSON.stringify(this.url.startsWith('page')?[{name:'Tendances',items:[item]}]:
@@ -51,7 +58,10 @@ async function run(){
  const press=(...keys)=>keys.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  press(13,13);check(els.video.src==='media/example.mp4','play');press(39,13);check(els.video.currentTime===11&&els.video.paused,'remote');
  els.video.onerror();check(els.notice.textContent.includes('autre lecteur'),'waiting');moreCallback();check(els.video.src==='media/second.mp4','late fallback');
- press(10009,10009,37,40,13);check(calls.at(-1)==='page?id=1','rail');
+ els.video.onerror();
+ check(frameNode&&frameNode.src.includes('uqload.cx')&&!frameNode.sandbox.includes('popups'),'frame after failed direct');
+ press(38);check(els.panel.style.display==='block','source picker');press(10009);
+ press(10009,10009,37,40,13);check(!frameNode,'frame cleanup');check(calls.at(-1)==='page?id=1','rail');
  console.log('TV simulation OK')
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

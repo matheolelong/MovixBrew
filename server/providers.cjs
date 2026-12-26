@@ -17,7 +17,14 @@ function parse(body,episode,provider,stats={}){
    const u=new URL(raw);
    if(u.protocol!=='https:'||u.port||u.username||u.password||u.href.length>8192||!u.hostname.includes('.'))return;
    const hls=/m3u8|hls/i.test(format)||/\.m3u8$/i.test(u.pathname);
-   if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){stats.embeds=true;return}
+   if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){
+    stats.embeds=true;
+    const host=u.hostname.toLowerCase().replace(/^www\./,'');
+    if(/^(vidzy\.org|uqload\.(?:cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
+       &&u.pathname!=='/'&&!/\.(?:js|exe|apk|zip|html?\.zip)$/i.test(u.pathname)){
+     found.push({url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
+    }
+    return}
    found.push({url:u.href,hls,rank:/vost|voeng/i.test(lang)?1:0})
   }catch{}
  }
@@ -52,7 +59,7 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
  const routes=['tmdb/'+id+q,'links/'+id+q,'wiflix/'+id+(movie?'':'/'+ep[2]+'?episode='+ep[1]),'j1f/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1]),'purstream/'+id+'/stream'+q,'fstream/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1])];
  routes.push('swiftflow/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1]),'cpasmal/'+id+(movie?'':'/'+ep[2]+'/'+ep[1]+'?episode='+ep[1]),'kisskh/'+id+q);
  if(tv)routes.push('drama/'+id+q);
- const result=[],seen=new Set();
+ const result=[],frames=[],seen=new Set();
  stats.ok=0;stats.failed=0;stats.pending=0;
  async function read(route){
   const provider=route.split('/')[0];
@@ -67,7 +74,7 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
    const items=parse(body,ep?.[1],provider,stats);
    stats.ok++;
    for(const s of items)if(!seen.has(s.url)&&result.length<16){
-    seen.add(s.url);const entry={...s,provider};result.push(entry);emit(entry)
+    seen.add(s.url);const entry={...s,provider};if(s.embed){if(frames.length<32)frames.push(entry)}else{result.push(entry);emit(entry)}
    }
   }catch(e){
    if(e.message==='HTTP 404')stats.ok++;
@@ -77,6 +84,15 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null){
  const jobs=routes.map(read);
  if(movie&&imdb)jobs.push(Promise.resolve(imdb).then(x=>/^tt\d+$/.test(x)?read('imdb/movie/'+x):null).catch(()=>{}));
  await Promise.all(jobs);
+ // Append only after all direct candidates, keeping previous indices stable.
+ const priority=s=>s.rank*10+(/^uqload/.test(s.host)?0:/^vidzy/.test(s.host)?1:2);
+ frames.sort((a,b)=>priority(a)-priority(b));
+ const hosts=new Set();
+ for(const entry of frames){
+  if(hosts.has(entry.host))continue;
+  hosts.add(entry.host);result.push(entry);emit(entry)
+ }
+ for(const entry of frames)if(!result.includes(entry)&&result.length<20){result.push(entry);emit(entry)}
  return result
 }
 module.exports={sources,json,parse};
