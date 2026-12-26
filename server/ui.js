@@ -198,7 +198,7 @@ function showFrame(src,id){
  frame.setAttribute('sandbox','allow-scripts allow-same-origin');
  frame.setAttribute('allow','autoplay; fullscreen');frame.setAttribute('referrerpolicy','no-referrer');
  frame.setAttribute('allowfullscreen','');
- frame.onerror=function(){if(id===attempt&&!forced){failureInfo=src.label+' indisponible';start(active+1,0)}};
+ frame.onerror=function(){if(id===attempt&&!forced){removed[active]=true;failureInfo=src.label+' indisponible';start(active+1,0)}};
  frame.src=src.url;
  player.insertBefore(frame,$('notice'));
 }
@@ -215,19 +215,29 @@ function stop(){
 function leave(){
  saveAt=0;progress();stop();epoch++;playing=null;player.style.display='none';render()
 }
+var removed={};
+function candidates(){
+ var indexes=[];
+ options.forEach(function(o,i){if(!removed[i])indexes.push(i)});
+ return indexes
+}
 function panel(on){
  if(on&&!visible){choice=Math.max(0,active);if(frame)frame.blur()}
  visible=on;trigger.style.display=on?'none':'block';trigger.className='sourceMenu';var box=$('panel');box.style.display=on?'block':'none';box.innerHTML='';
  if(!on)return;
- add(box,'h2','','Lecteurs · '+options.length);
- var direct=options.filter(function(o){return !o.embed}).length;
- add(box,'div','sourceCount',direct+' directs · '+(options.length-direct)+' web'+(searching?' · recherche…':''));
+ var ids=candidates(),pos=ids.indexOf(choice);
+ if(pos<0){pos=0;choice=ids.length?ids[0]:-1}
+ add(box,'h2','','Lecteurs · '+ids.length);
+ var direct=ids.filter(function(i){return !options[i].embed}).length;
+ add(box,'div','sourceCount',direct+(direct===1?' direct':' directs')+' · '+(ids.length-direct)+' web'+(searching?' · recherche…':''));
  btn(box,'dismiss','Fermer',function(){panel(false)});
- var base=Math.max(0,choice-6);options.slice(base,base+8).forEach(function(o,j){var i=base+j;btn(box,choice===i?'on':'',(i===active?'●  ':'')+(i+1)+'  '+o.label+'  ·  '+(i===suspect?'Durée suspecte':o.embed?'Web':o.hls?'HLS':'MP4'),function(){start(i,0,true)})})
+ var base=Math.max(0,pos-6);ids.slice(base,base+8).forEach(function(i,j){
+  var o=options[i];btn(box,choice===i?'on':'',(i===active?'●  ':'')+(base+j+1)+'  '+o.label+'  ·  '+(i===suspect?'Durée suspecte':o.embed?'Web':o.hls?'HLS':'MP4'),function(){start(i,0,true)})
+ })
 }
 var searching=false,awaiting=false,reason='',failureInfo='';
 function play(m,ep){
- epoch++;active=suspect=-1;forced=false;playing={m:m,ep:ep};saveAt=0;player.style.display='block';options=[];choice=0;panel(false);
+ epoch++;removed={};active=suspect=-1;forced=false;playing={m:m,ep:ep};saveAt=0;player.style.display='block';options=[];choice=0;panel(false);
  $('hud').style.display='none';$('film').textContent=m.title;$('notice').textContent='Préparation de la lecture…';
  searching=true;awaiting=true;reason='';failureInfo='';var stamp=epoch;
  function receive(d){
@@ -249,6 +259,7 @@ function play(m,ep){
 function resume(){try{var p=v.play();if(p&&p.catch)p.catch(function(e){if(e.name==='NotAllowedError')$('notice').textContent='Appuie sur OK pour lancer la lecture'})}catch(e){}}
 function start(i,mode,manual){
  if(!mode)forced=!!manual;
+ while(!forced&&removed[i])i++;
  saveAt=0;progress();stop();panel(false);
  var src=options[i],id=attempt;
  if(!src){
@@ -263,13 +274,14 @@ function start(i,mode,manual){
   $('notice').textContent='Vérification du lecteur…';
   request('check?sid='+encodeURIComponent(playing.sid)+'&n='+i,function(d){
    if(id!==attempt)return;
-   if(d&&d.dead){failureInfo=src.label+' indisponible';start(i+1,0);return}
+   if(d&&d.dead){removed[i]=true;failureInfo=src.label+' indisponible';start(i+1,0);return}
    showFrame(src,id)
   });return
  }
  $('notice').textContent='Chargement…';
  function next(err){
   if(id!==attempt)return;
+  if(typeof err==='string'&&/^HTTP (404|410|502)$/.test(err)){removed[i]=true;start(i+1,0);return}
   failureInfo=src.label+' · '+(typeof err==='string'?err:v.error?'erreur vidéo '+v.error.code:'lecture impossible');
   if(mode===0&&nativeSession)start(i,1);
   else if(mode<2&&src.hls)start(i,2);
@@ -339,7 +351,13 @@ document.addEventListener('keydown',function(e){
  e.preventDefault();if(k===8||k===27||k===10009){back();return}
  var dx=k===37?-1:k===39?1:0,dy=k===38?-1:k===40?1:0,ok=k===13&&!e.repeat;
  if(playing){
-  if(visible){if(ok)start(choice,0,true);else{choice=Math.max(0,Math.min(options.length-1,choice+dy));panel(true)}return}
+  if(visible){
+   var ids=candidates();
+   if(!ids.length){panel(false);return}
+   if(ok)start(choice,0,true);
+   else{choice=ids[Math.max(0,Math.min(ids.length-1,ids.indexOf(choice)+dy))];panel(true)}
+   return
+  }
   if(frame){
    if(k===38)panel(true);
    else if(ok||dx||k===412||k===417)frame.focus();

@@ -55,6 +55,12 @@ async function run(){
   return {}
  },()=>{},stats);
  check(expanded.length===42&&expanded[0].hls&&stats.direct===1&&stats.integrated===41,'direct HLS, 40 variants, new host and duplicate');
+ const diagnostics={};
+ const aliases=await sources('movie/5','',async url=>url.includes('/wiflix/')?{players:{vf:[
+  {url:'https://oneupload.to/embed-test'},{url:'https://vidzy.cc/embed-test'},
+  {url:'https://oneupload.to.example.org/embed-test?token=private'}
+ ]}}:{},()=>{},diagnostics);
+ check(aliases.length===2&&diagnostics.rejectedHosts['wiflix / oneupload.to.example.org']===1&&!JSON.stringify(diagnostics).includes('private'),'aliases and anonymous rejection counts');
  let frameNode,duration=600;
  let moreCallback,down,els={},calls=[],store={};
  class El{
@@ -74,8 +80,9 @@ async function run(){
  class X{
   open(_,url){this.url=url;calls.push(url)}
   send(){
+   if(this.url.startsWith('check?')){this.responseText='{"dead":true}';this.onload();return}
    if(this.url.startsWith('more?')){
-    moreCallback=()=>{this.responseText=JSON.stringify({done:true,items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'},{url:'https://uqload.cx/embed-test.html',label:'test',embed:true}]});this.onload()};return
+    moreCallback=()=>{this.responseText=JSON.stringify({done:true,sid:"s",items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'},{url:'https://vidzy.org/dead',embed:true,check:true},{url:'https://uqload.cx/embed-test.html',label:'test',embed:true}]});this.onload()};return
    }
    const item={id:'movie/1',title:'Film',duration:10};
    this.responseText=JSON.stringify(this.url.startsWith('page')?[{name:'Tendances',items:[item]}]:
@@ -91,7 +98,7 @@ async function run(){
  check(frameNode&&frameNode.src.includes('uqload.cx')&&!frameNode.sandbox.includes('popups'),'frame after failed direct');
  const oldFrame=frameNode;
  press(37,39);check(frameNode===oldFrame,'arrows must not switch player');
- press(38);check(els.panel.style.display==='block','source picker');press(10009);
+ press(38);check(els.panel.style.display==='block'&&els.panel.children[0].textContent==='Lecteurs · 3','picker excludes known dead frame');press(10009);
  press(10009,10009,37,40,13);check(!frameNode,'frame cleanup');check(calls.at(-1)==='page?id=1','rail');
  press(13,13);els.video.onerror();moreCallback();els.video.onerror();
  press(38,38,13);check(!frameNode&&els.video.src==='media/second.mp4','manual picker');

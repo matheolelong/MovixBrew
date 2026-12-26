@@ -25,9 +25,13 @@ function parse(body,episode,provider,stats={}){
    if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){
     stats.embeds=true;
     const host=u.hostname.toLowerCase().replace(/^www\./,'');
-    if(/^(vidzy\.org|vidara\.(?:to|so)|veev\.(?:to|com|pro)|lulustream\.(?:com|sbs|site|st)|doodstream\.com|dood\.(?:to|so|sh|ws|re)|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
+    if(/^(vidzy\.(?:org|cc)|oneupload\.(?:to|net)|dropload\.(?:tv|io)|darkibox\.com|ansembed\.net|streamhihi\.com|doods\.to|fsvid\.lol|vidara\.(?:to|so)|veev\.(?:to|com|pro)|lulustream\.(?:com|sbs|site|st)|doodstream\.com|dood\.(?:to|so|sh|ws|re)|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc|pro)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
        &&u.pathname!=='/'&&!/\.(?:js|exe|apk|zip|html?\.zip)$/i.test(u.pathname)){
      found.push({height:quality(hint||lang),url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
+    }else if(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host)&&host.length<=120){
+     const key=provider+' / '+host;
+     const counts=stats.rejectedHosts||(stats.rejectedHosts={});
+     if(counts[key]||Object.keys(counts).length<80)counts[key]=(counts[key]||0)+1
     }
     return}
    found.push({height:quality(hint||lang),url:u.href,hls,rank:/vost|voeng/i.test(lang)?1:0})
