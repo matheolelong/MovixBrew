@@ -36,6 +36,7 @@ h2{font-size:1.62vw;margin-bottom:1vh;letter-spacing:-.04vw}
 button.sel,input.sel{border-radius:.35vw;box-shadow:0 0 0 .14vw #111,0 0 0 .28vw #fff}.tile.sel{box-shadow:none}.sel .poster{box-shadow:0 0 0 .22vw #fff}
 #detail p{-webkit-line-clamp:3}footer{display:none}
 @media(min-aspect-ratio:19/10){#hero p{-webkit-line-clamp:1}.poster{height:30vh}}
+#hero{height:36vh}#hero h1,#detail h1{letter-spacing:-.13vw}#detail{max-width:92vw;height:46vh}#detail .btn{font-size:1.17vw;padding:1.1vh 1vw}.poster{height:30vh}.sel .poster{box-shadow:0 0 0 .24vw white}.poster img{background:#171717}.played{position:absolute;bottom:0;left:0;height:.42vh;background:#ec1937;z-index:2}
 </style></head>
 <body><div id="boot" style="position:fixed;top:15%;left:5%;z-index:10;background:#171b28;padding:24px;color:white;font:28px Arial">Movix Salon 0.4.1 · Démarrage…</div>
 <script>window.addEventListener('error',function(e){if(!e.message)return;var b=document.getElementById('boot');if(b){b.style.display='block';b.textContent='Movix · '+e.message+' (ligne '+e.lineno+')'}});</script><div id="art"></div><header id="nav"></header><main id="main"></main><footer id="hint"></footer>
@@ -123,7 +124,7 @@ function bg(url){
  },120)
 }
 function info(box,m,d){
- box.innerHTML='';bg((d&&d.backdrop)||m.img);
+ box.innerHTML='';bg((d&&d.backdrop)||m.backdrop||m.img);
  make(box,'div',m.path.indexOf('/tv/')===0?'Série':'Film','tag');
  make(box,'h1',m.title,m.title.length>24?'long':'');
  make(box,'small',[m.year,m.score?'★ '+m.score:'',d&&d.genres].filter(Boolean).join('     •     '));
@@ -186,9 +187,11 @@ function shelf(){
  var counter=make(title,'span',(group+1)+' / '+groups.length+'     •     '+(pos+1)+' sur '+a.length);
  var rail=make(main,'div','','rail');
  a.slice(base,base+7).forEach(function(m,i){
- var b=button(rail,line,'',function(){current=m;ep=0;detail()},'tile');
+ var b=button(rail,line,'',function(){current=m;ep=0;season=0;detail()},'tile');
  var p=make(b,'div','','poster');make(p,'strong',m.title);
  var img=make(p,'img'),token=version;
+ var played=get('progress/watch'+m.path+'|',0);
+ if(played)make(p,'div','','played').style.width=played+'%';
  function display(url){
   if(!poster(url))return;
   img.onerror=function(){img.onerror=function(){img.style.display='none'};img.src=url};
@@ -197,7 +200,7 @@ function shelf(){
  if(poster(m.img))display(m.img);
  else {var saved=get('poster'+m.path,null);if(saved){m.img=saved;display(saved)}}
  b.preview=function(){pos=base+i;counter.textContent=(group+1)+" / "+groups.length+"     •     "+(pos+1)+" sur "+a.length;info(box,m,null);
- if(typeof window!=='undefined')setTimeout(function(){
+ if(!m.backdrop&&typeof window!=='undefined')setTimeout(function(){
  if(b===selected&&token===version)fetchData(m.path,'',function(d){if(b===selected&&d){if(!m.img&&(d.poster||d.backdrop)){m.img=d.poster||d.backdrop;put('poster'+m.path,m.img);display(m.img)}info(box,m,d)}})
  },750)};
  });
@@ -206,29 +209,41 @@ function shelf(){
 }
 function openPage(i){page=i;panel='';group=pos=0;current=null;groups=[];load()}
 function favorite(){return get('list',[]).some(function(m){return m.path===current.path})}
+var season=0;
 function detail(){
  clear();extra=null;var d=make(main,'div');d.id='detail';info(d,current,null);
  var film=current.path.indexOf('/movie/')===0;
+ var seasons=[],episodes=[],resume=get('resume/watch'+current.path+'|',0);
+ function pickEpisode(){if(episodes.length)play(current.path,episodes[ep]||episodes[0]);else hint.textContent='Chargement des épisodes…'}
  if(film&&typeof window!=='undefined'){
   var prep=new XMLHttpRequest();
   prep.open('POST','open?cinema=1&prepare=1&p='+encodeURIComponent('/watch'+current.path));
   prep.setRequestHeader('X-Movix-Key','1');prep.timeout=3000;prep.send()
  }
- button(d,1,film?'▶  Regarder':'▶  Saisons',function(){play(film?'/watch'+current.path:current.path)},'btn primary');
+ button(d,1,film?(resume?'▶  Reprendre · '+Math.floor(resume/60)+' min':'▶  Regarder'):'▶  Saisons',function(){if(film)play('/watch'+current.path);else if(rows[2])focus(2,0);else pickEpisode()},'btn primary');
  button(d,1,'Bande-annonce',function(){play(current.path,'trailer')},'btn');
  var fav=button(d,1,favorite()?'✓ Ma liste':'+ Ma liste',function(){
  var has=favorite(),a=get('list',[]).filter(function(m){return m.path!==current.path});
  if(!has)a.unshift(current);put('list',a);fav.textContent=has?'+ Ma liste':'✓ Ma liste'
  },'btn');
- button(d,1,'Fiche Movix',function(){play(current.path)},'btn');
+ if(film&&resume)button(d,1,'Depuis le début',function(){put('resume/watch'+current.path+'|',0);play('/watch'+current.path)},'btn');
  focus(1,0);
  fetchData(current.path,'',function(data){
- if(!data)return;extra=data;bg(data.backdrop||current.img);if(data.desc)d.querySelector('p').textContent=data.desc;
+ if(!data){if(!film)hint.textContent='Épisodes indisponibles';return}extra=data;bg(data.backdrop||current.backdrop||current.img);if(data.desc)d.querySelector('p').textContent=data.desc;
  if(data.genres)d.querySelector('small').textContent=[current.year,data.genres].filter(Boolean).join('  ·  ');
- if(!film&&data.episodes&&data.episodes.length){
+ if(!film&&data.seasons&&data.seasons.length){
+ seasons=data.seasons;season=Math.min(season,seasons.length-1);
+ var active=seasons[season];
+ for(var j=1;j<=active.count;j++)episodes.push(j+'. S'+active.n+' · Épisode '+j);
+ if(seasons.length>1){
+  button(d,1,'‹ Saison '+active.n,function(){season=(season+seasons.length-1)%seasons.length;ep=0;detail()},'btn');
+  button(d,1,'Saison ›',function(){season=(season+1)%seasons.length;ep=0;detail()},'btn')
+ }
+ }else episodes=data.episodes||[];
+ if(!film&&episodes.length){
  make(main,'h2','Épisodes disponibles');var grid=make(main,'div','','grid');
- data.episodes.slice(ep,ep+8).forEach(function(title,i){button(grid,2+Math.floor(i/4),title,function(){play(current.path,title)},'btn')});
- if(data.episodes.length>8)button(main,4,'Autres épisodes',function(){ep=ep+8>=data.episodes.length?0:ep+8;detail()},'btn')
+ episodes.slice(ep,ep+8).forEach(function(title,i){button(grid,2+Math.floor(i/4),title,function(){play(current.path,title)},'btn')});
+ if(episodes.length>8)button(main,4,'Autres épisodes',function(){ep=ep+8>=episodes.length?0:ep+8;detail()},'btn')
  }
  })
 }

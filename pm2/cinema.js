@@ -57,13 +57,58 @@
   })
  }
  var stream=null,blocked='',serial=0,heartbeat=0;
+ // AVPlay is optional: hosted TizenBrew pages may not expose Samsung APIs.
+ var nativeSession=null;
+ function openSamsung(path){
+  var api=window.webapis.avplay,html=v,obj=document.createElement('object'),link=document.createElement('a');
+  link.href=path;obj.type='application/avplayer';
+  obj.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%';
+  var proxy={paused:true,ended:false,duration:0,onplaying:html.onplaying,onended:html.onended,onerror:html.onerror};
+  var ms=0,alive=true,old=document.body.style.background;
+  function failedAV(){if(alive&&proxy.onerror)proxy.onerror()}
+  proxy.pause=function(){try{api.pause();proxy.paused=true}catch(e){}};
+  proxy.play=function(){if(!alive)return;try{api.play();proxy.paused=false}catch(e){failedAV()}};
+  Object.defineProperty(proxy,'currentTime',{get:function(){return ms/1000},set:function(t){
+   try{api.seekTo(Math.round(t*1000))}catch(e){}
+  }});
+  nativeSession=function(){
+   alive=false;nativeSession=null;
+   try{api.stop()}catch(e){}try{api.close()}catch(e){}
+   if(obj.parentNode)obj.parentNode.removeChild(obj);
+   document.body.style.background=old;html.style.display='';v=html
+  };
+  document.body.insertBefore(obj,html);html.style.display='none';document.body.style.background='transparent';
+  v=proxy;
+  api.open(link.href);
+  api.setDisplayRect(0,0,1920,1080);
+  api.setListener({
+   onerror:failedAV,
+   oncurrentplaytime:function(t){if(!alive)return;ms=t;if(t>0&&!started&&proxy.onplaying)proxy.onplaying()},
+   onstreamcompleted:function(){if(alive){proxy.ended=true;proxy.paused=true;if(proxy.onended)proxy.onended()}}
+  });
+  api.prepareAsync(function(){
+   if(!alive)return;
+   try{proxy.duration=api.getDuration()/1000;proxy.play()}catch(e){failedAV()}
+  },failedAV)
+ }
  function stopLocal(){
+  if(nativeSession)nativeSession();
   serial++;stream=null;started=false;waiting=false;
   v.onerror=v.onplaying=v.onended=null;
   if(h){h.destroy();h=null}
   v.pause();v.removeAttribute('src');v.load()
  }
+ var lastSaved=0,resumeKey='';
+ try{resumeKey=decodeURIComponent((/[?&]p=([^&]+)/.exec(location.search)||[])[1]||'')+'|'+decodeURIComponent((/[?&]a=([^&]*)/.exec(location.search)||[])[1]||'')}catch(ignore){}
+ function saveProgress(force){
+  if(!stream||!started||!resumeKey||!isFinite(v.duration)||v.duration<60||(!force&&Date.now()-lastSaved<5000))return;
+  lastSaved=Date.now();
+  var time=v.ended||v.currentTime>v.duration-25?0:Math.floor(v.currentTime);
+  try{localStorage.setItem('mtv4resume'+resumeKey,String(time));localStorage.setItem('mtv4progress'+resumeKey,String(Math.floor(100*time/v.duration)))}catch(ignore){}
+ }
+ if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('pagehide',function(){saveProgress(true);if(nativeSession)nativeSession()});
  function localState(){
+  saveProgress(false);
   media={time:v.currentTime||0,duration:isFinite(v.duration)?v.duration:0,paused:v.paused,ended:v.ended};
   paint()
  }
@@ -72,12 +117,14 @@
   mode='direct';opts.style.display='none';s.style.display='none';note.textContent='Mise en mémoire tampon…';
   function reject(msg){
    if(id!==serial)return;
+   if(nativeSession){directStart(src);return}
+   if(src.hls&&!src.forceNative&&src.nativeTried&&!h&&!src.jsTried&&window.Hls&&Hls.isSupported()){src.jsTried=true;directStart(src);return}
    if(src.hls&&h&&!src.nativeTried&&v.canPlayType&&v.canPlayType('application/vnd.apple.mpegurl')){
-    src.nativeTried=true;directStart(src);return
+    src.nativeTried=true;src.forceNative=true;directStart(src);return
    }
    if(src.cached){
     stopLocal();menu=true;locked=false;launching=true;ticks=0;
-    request('expired',src.path,function(){launching=false});return
+    request('expired',src.path,function(d){launching=false;if(d&&d.endedSources){locked=true;fail('Aucune autre source pour cet épisode')}});return
    }
    blocked=src.path;stopLocal();menu=true;locked=false;ticks=11;
    note.textContent=msg+' · Essai d’une autre source';paint()
@@ -91,12 +138,19 @@
    })}catch(e){reject('Format incompatible')}
   }
   stream.play=play;
-  v.onplaying=function(){if(id!==serial)return;if(!src.confirmed){src.confirmed=true;request('confirmed',src.path,function(){})}started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
+  v.onplaying=function(){if(id!==serial)return;if(!src.confirmed){
+    try{var pos=Number(localStorage.getItem('mtv4resume'+resumeKey));if(pos>=10&&pos<v.duration-25)v.currentTime=pos}catch(ignore){}
+    src.confirmed=true;request('confirmed',src.path,function(){})}started=true;waiting=false;menu=false;until=Date.now()+3500;s.style.display='none';localState()};
   v.onerror=function(){reject('Erreur vidéo '+(v.error?v.error.code:''))};
-  v.onended=function(){menu=true;locked=true;note.textContent='Lecture terminée';localState()};
+  v.onended=function(){saveProgress(true);menu=true;locked=true;note.textContent='Lecture terminée';localState()};
   setTimeout(function(){if(id===serial&&!started&&!waiting)reject('Délai dépassé')},src.cached?4500:12000);
   try{
-   if(src.hls&&!src.nativeTried&&window.Hls&&Hls.isSupported()){
+   if(window.webapis&&window.webapis.avplay&&!src.avTried){
+    src.avTried=true;openSamsung(src.path);return
+   }
+   if(src.hls&&(typeof tizen!=='undefined'||typeof navigator!=='undefined'&&/Tizen/i.test(navigator.userAgent))&&!src.nativeTried&&v.canPlayType('application/vnd.apple.mpegurl')){
+    src.nativeTried=true;v.src=src.path;play()
+   }else if(src.hls&&!src.forceNative&&window.Hls&&Hls.isSupported()){
     h=new Hls({maxBufferLength:25,maxMaxBufferLength:45,enableWorker:false});
     h.on(Hls.Events.ERROR,function(_,d){if(d.fatal)reject(d.details)});
     h.on(Hls.Events.MANIFEST_PARSED,play);

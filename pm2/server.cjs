@@ -2,7 +2,20 @@
 const http=require('node:http'), fs=require('node:fs'), {spawn}=require('node:child_process');
 const {chromium}=require('playwright-core');
 const catalog=require('./catalog.cjs');
-const lists=catalog.create(chromium),details=catalog.create(chromium);
+const tvApi=require('./tv-api.cjs');
+const lists=tvApi.catalog(catalog.create(chromium)),details=tvApi.catalog(catalog.create(chromium));
+let candidates=[],preload=null;
+function prepareMovie(p){
+ if(!preload||preload.p!==p||Date.now()-preload.time>30000)
+  preload={p,time:Date.now(),job:tvApi.sources(p,'')};
+ return preload.job
+}
+function nextDirect(){
+ while(candidates.length){
+  try{quick=relay.restore(candidates.shift());return true}catch{}
+ }
+ return false
+}
 const shelves=require('./shelves.cjs').create(lists,fs);
 const readCatalog=(p,q)=>catalog.identify(p)==='list'?shelves.get(p,q):details(p,q);
 const readers=require('./readers.cjs').create(process.env.MOVIX_DIRECT_TEMPLATE);
@@ -117,7 +130,7 @@ async function start(){
  if(!directMode&&!encoder){fs.rmSync(dir+'live.m3u8',{force:true});encode(await captureArea())}
 }
 function wake(){
- if(quick)return;
+ if(quick||failure)return;
  if(!starting && (!page||page.isClosed()||(!directMode&&!encoder))){
  starting=start().catch(async err=>{failure='Erreur de chargement : '+err.name;console.error(failure,String(err.message).split('\n')[0]);if(browser)await browser.close().catch(()=>{})}).finally(()=>{starting=null});
  }
@@ -199,7 +212,10 @@ http.createServer((req,res)=>{
     last=Date.now();
     if(op==='state')return done(200,JSON.stringify({direct:quick,list:[]}));
     if(op==='expired'&&label===quick.path){
-     readers.forget(target);quick=null;relay=null;if(page){readers.remove(target);const old=page;page=null;old.context().close().catch(()=>{})}wake();return done(200,'{}')
+     readers.forget(target);quick=null;
+     if(nextDirect())return done(200,'{}');
+     if(/^\d+\. S\d+ · /.test(intent)){failure='Sources épuisées';return done(200,JSON.stringify({endedSources:true}))}
+     relay=null;if(page){readers.remove(target);const old=page;page=null;old.context().close().catch(()=>{})}wake();return done(200,'{}')
     }
     return done(409)
    }
@@ -216,13 +232,10 @@ http.createServer((req,res)=>{
    const pre=params.get('prepare')==='1';
    if(pre){
     if(!p.startsWith('/watch/movie/')||a||params.get('cinema')!=='1')return done(400);
-    if(opening||starting||page||encoder||quick||readers.get(p))return done(204);
-    prepared=p;directMode=true;target=p;intent='';last=Date.now();
-    wake();return done(202);
+    if(!readers.get(p))prepareMovie(p);
+    return done(202);
    }
-   if(!opening&&prepared===p&&params.get('cinema')==='1'&&!a&&!failure&&(starting||page&&!page.isClosed())){
-    prepared='';last=Date.now();return done(200,quick?JSON.stringify(quick):'ok')
-   }
+
    if(opening||starting)return done(409);
    prepared='';
    opening=true;last=Date.now();
@@ -235,9 +248,17 @@ http.createServer((req,res)=>{
     directMode=params.get('cinema')==='1'&&(p.startsWith('/watch/movie/')||/^\d+\. /.test(a));
     relay=null;target=p;intent=a;failure='';page=null;
     quick=null;
-    const saved=readers.get(p);
-    if(directMode&&!a&&saved){
-     relay=require('./relay.cjs').create(null);quick=relay.restore(saved)
+    candidates=[];
+    if(directMode){
+     const saved=!a&&readers.get(p);
+     candidates=await (a?tvApi.sources(p,a):prepareMovie(p));
+     preload=null;
+     if(saved)candidates=[saved,...candidates.filter(s=>s.url!==saved.url)];
+     relay=require('./relay.cjs').create(null);
+     if(!nextDirect())relay=null;
+     if(!quick&&/^\d+\. S\d+ · /.test(a)){
+      failure='Aucune source directe pour cet épisode';return done(200,'ok')
+     }
     }
     wake();done(200,quick?JSON.stringify(quick):'ok');
    })().catch(e=>{console.error(e.name);done(500)}).finally(()=>{opening=false});
@@ -266,7 +287,7 @@ http.createServer((req,res)=>{
 shelves.warm();setInterval(shelves.warm,11*60*1000);
 setInterval(async()=>{
  if(!starting&&Date.now()-last>90000){
- relay=null;quick=null;prepared='';
+ relay=null;quick=null;prepared='';candidates=[];preload=null;
  if(encoder)encoder.kill();
  if(browser)await browser.close().catch(()=>{});
  for(const name of fs.readdirSync(dir))if(/^(live\.m3u8|s\d+\.ts)(\.tmp)?$/.test(name))fs.rmSync(dir+name,{force:true});
