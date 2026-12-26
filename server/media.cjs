@@ -106,16 +106,17 @@ async function deadFrame(url,open=upstream){
  const probe=async()=>{
   try{
    r=await open(url,undefined,abort.signal);
-   if([404,410].includes(r.statusCode))return true;
-   if(r.statusCode!==200||!/^text\/html/i.test(r.headers['content-type']||''))return false;
+   if([404,410,522,523,525].includes(r.statusCode))return true;
+   if(/^(deny|sameorigin)/i.test(r.headers['x-frame-options']||'')||/frame-ancestors\s+'(?:none|self)'\s*(?:;|$)/i.test(r.headers['content-security-policy']||''))return true;
+   if(r.statusCode!==200||!/^text\/html/i.test(r.headers['content-type']||''))return null;
    let html='';
    r.setEncoding('utf8');
    for await(const part of r){html+=part;if(html.length>=131072)break}
    const visible=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ');
-   return /\bfile not found\b|cette vid(?:é|&eacute;)o est momentan(?:é|&eacute;)ment indisponible|this video is (?:temporarily unavailable|no longer available)|this file has been deleted/i.test(visible)
-  }catch{return false}finally{r?.destroy()}
+   return /video you are looking for is not found|\bfile not found\b|cette vid(?:é|&eacute;)o est momentan(?:é|&eacute;)ment indisponible|this video is (?:temporarily unavailable|no longer available)|this file has been deleted/i.test(visible)
+  }catch{return null}finally{r?.destroy()}
  };
- try{return await Promise.race([probe(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1400)})])}
+ try{return await Promise.race([probe(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),3500)})])}
  finally{clearTimeout(timeout);abort.abort()}
 }
 module.exports={create,deadFrame,bestFirst};

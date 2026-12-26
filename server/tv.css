@@ -48,3 +48,6 @@ input{width:48vw;border-radius:.7vw;margin-bottom:2vh}.key{width:5.2vw;border-ra
 #notice:not(:empty){background:rgba(0,0,0,.8);border-radius:.7vw;padding:1vw}
 
 .sourceCount{color:#aaa;font-size:1.16vw;margin-bottom:1.6vh}#panel button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.25vw}
+
+.exitMovie{position:absolute;z-index:6;left:0;top:0;padding:2vh 2vw;border-radius:0 0 1vw 0;font-weight:bold;background:rgba(12,12,12,.92);opacity:0;transition:opacity .15s}
+.exitMovie:hover,.exitMovie.reveal{opacity:1}

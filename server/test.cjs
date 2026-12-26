@@ -7,6 +7,12 @@ async function run(){
  const response=html=>async()=>({statusCode:200,headers:{'content-type':'text/html'},setEncoding(){},destroy(){},async *[Symbol.asyncIterator](){yield html}});
  check(await deadFrame('test',response('<h1>File <span>Not</span>&nbsp;Found</h1>')),'Uqload returns HTTP 200 on missing files');
  check(!await deadFrame('test',response('<script>var error="File Not Found"</script><video></video>')),'ignore script text');
+ check(await deadFrame('test',response('Not Found : video you are looking for is not found')),'dood missing');
+ check(await deadFrame('test',async()=>({statusCode:522,destroy(){}})),'origin down');
+ check(await deadFrame('test',async()=>({statusCode:200,headers:{'x-frame-options':'SAMEORIGIN'},destroy(){}})),'frame policy');
+ check(await deadFrame('test',async()=>{throw Error('timeout')})===null,'unknown is not success');
+ const sorted=await sources('movie/5','',async url=>url.includes('/wiflix/')?{players:{vf:['https://uqload.vc/a','https://uqload.cx/b']}}:{});
+ check(sorted[0].host==='uqload.cx','stable priority');
  const {bestFirst}=require('./media.cjs');
  const low='#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\nlow';
  const high='#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nhigh';
@@ -90,7 +96,9 @@ async function run(){
    this.onload()
   }
  }
- Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))({},doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,(fn,ms)=>{if(ms===650)fn();return 1},()=>1,()=>{});
+ let onPop,backs=0;
+ const win={addEventListener:(name,fn)=>{if(name==='popstate')onPop=fn},history:{pushState(s){this.state=s},back(){backs++;this.state=null;onPop({state:null})}}};
+ Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))(win,doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,(fn,ms)=>{if(ms===650)fn();return 1},()=>1,()=>{});
  const press=(...keys)=>keys.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  press(13,13);check(els.video.src==='media/example.mp4','play');press(39,13);check(els.video.currentTime===11&&els.video.paused,'remote');
  els.video.onerror();check(els.notice.textContent.includes('autre lecteur'),'waiting');moreCallback();check(els.video.src==='media/second.mp4','late fallback');
@@ -105,6 +113,12 @@ async function run(){
  press(10009);duration=180;press(13);moreCallback();
  check(frameNode&&frameNode.src.includes('uqload.cx'),'skip incomplete video');
  press(38,38,13);check(!frameNode&&els.notice.textContent.includes('Durée inhabituelle'),'manual override');
+ press(10009,13);moreCallback();
+ check(frameNode,'frame before mouse back');
+ els.player.children.find(el=>el.className.indexOf('exitMovie')===0).click();
+ check(!frameNode&&els.player.style.display==='none'&&backs>0,'mouse back');
+ press(13);moreCallback();onPop({state:null});
+ check(!frameNode&&els.player.style.display==='none','browser back');
  console.log('TV simulation OK')
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

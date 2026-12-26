@@ -120,7 +120,9 @@ async function handle(req,res){
   if(!session||session.peer!==peer||!item?.embed)return send(404,{});
   session.checks??=new Map();
   if(!session.checks.has(item.url))session.checks.set(item.url,media.deadFrame(item.url));
-  return send(200,{dead:await session.checks.get(item.url)})
+  const result=await session.checks.get(item.url);
+  if(result===null)session.checks.delete(item.url);
+  return send(200,{dead:result===true,unknown:result===null})
  }
  if(p==='/more'){
   const sid=q.get('sid'),s=sessions.get(sid);

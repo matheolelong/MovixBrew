@@ -25,7 +25,7 @@ function parse(body,episode,provider,stats={}){
    if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){
     stats.embeds=true;
     const host=u.hostname.toLowerCase().replace(/^www\./,'');
-    if(/^(vidzy\.(?:org|cc)|oneupload\.(?:to|net)|dropload\.(?:tv|io)|darkibox\.com|ansembed\.net|streamhihi\.com|doods\.to|fsvid\.lol|vidara\.(?:to|so)|veev\.(?:to|com|pro)|lulustream\.(?:com|sbs|site|st)|doodstream\.com|dood\.(?:to|so|sh|ws|re)|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc|pro)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
+    if(/^(vidzy\.(?:org|cc)|playmogo\.com|dsvplay\.com|doply\.net|morencius\.com|dingtezuni\.com|jilliandescribecompany\.com|oneupload\.(?:to|net)|dropload\.(?:tv|io)|darkibox\.com|ansembed\.net|streamhihi\.com|doods\.to|fsvid\.lol|vidara\.(?:to|so)|veev\.(?:to|com|pro)|lulustream\.(?:com|sbs|site|st)|doodstream\.com|dood\.(?:to|so|sh|ws|re)|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc|pro)|voe\.sx|vidmoly\.(?:to|me|net|live|org)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
        &&u.pathname!=='/'&&!/\.(?:js|exe|apk|zip|html?\.zip)$/i.test(u.pathname)){
      found.push({height:quality(hint||lang),url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
     }else if(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host)&&host.length<=120){
@@ -125,7 +125,7 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
  }
  // Append only after all direct candidates, keeping previous indices stable.
  const priority=s=>s.host.startsWith('uqload.')?0:1;
- frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0));
+ frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0)||Number(b.host==="uqload.cx")-Number(a.host==="uqload.cx")||a.host.localeCompare(b.host)||a.url.localeCompare(b.url));
  const hosts=new Set();
  stats.direct=result.length;
  for(const entry of frames){

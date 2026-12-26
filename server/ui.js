@@ -182,12 +182,25 @@ function hud(){
 var frame=null,shortNotice='',active=-1,forced=false,suspect=-1;
 var trigger=btn(player,'sourceMenu','☰  Lecteurs',function(){panel(!visible)});
 trigger.setAttribute('aria-label','Choisir un lecteur');
-var revealTimer;
+var exitButton=btn(player,'exitMovie','‹  Retour',function(){leave()});
+exitButton.setAttribute('aria-label','Quitter le lecteur et revenir à la fiche');
+var revealTimer,historyEntry=false;
+function rememberPlayer(){
+ if(playing||!window.history||!window.addEventListener)return;
+ try{window.history.pushState({movixPlayer:true},'');historyEntry=true}catch(ignore){}
+}
+if(window.addEventListener)window.addEventListener('popstate',function(e){
+ if(historyEntry&&playing&&!(e.state&&e.state.movixPlayer)){
+  historyEntry=false;leave()
+ }
+});
+function hideTools(){exitButton.className='exitMovie';trigger.className='sourceMenu'}
+exitButton.onmouseenter=function(){if(frame)frame.blur();reveal()};
 function reveal(){
  if(!playing||visible)return;
- trigger.className='sourceMenu reveal';
+ exitButton.className='exitMovie reveal';trigger.className='sourceMenu reveal';
  clearTimeout(revealTimer);
- revealTimer=setTimeout(function(){trigger.className='sourceMenu'},2200)
+ revealTimer=setTimeout(hideTools,2200)
 }
 player.onmousemove=reveal;
 function showFrame(src,id){
@@ -200,10 +213,10 @@ function showFrame(src,id){
  frame.setAttribute('allowfullscreen','');
  frame.onerror=function(){if(id===attempt&&!forced){removed[active]=true;failureInfo=src.label+' indisponible';start(active+1,0)}};
  frame.src=src.url;
- player.insertBefore(frame,$('notice'));
+ player.insertBefore(frame,$('notice'));reveal();
 }
 function stop(){
- clearTimeout(revealTimer);trigger.className='sourceMenu';
+ clearTimeout(revealTimer);hideTools();
  if(frame){frame.onerror=null;frame.parentNode.removeChild(frame);frame=null}
  shortNotice='';
  attempt++;clearTimeout(timer);started=false;
@@ -213,9 +226,11 @@ function stop(){
  v.pause();v.removeAttribute('src');v.load()
 }
 function leave(){
- saveAt=0;progress();stop();epoch++;playing=null;player.style.display='none';render()
+ if(!playing)return;
+ saveAt=0;progress();stop();epoch++;playing=null;player.style.display='none';render();
+ if(historyEntry){historyEntry=false;try{if(window.history.state&&window.history.state.movixPlayer)window.history.back()}catch(ignore){}}
 }
-var removed={};
+var removed={},checked={};
 function candidates(){
  var indexes=[];
  options.forEach(function(o,i){if(!removed[i])indexes.push(i)});
@@ -232,12 +247,13 @@ function panel(on){
  add(box,'div','sourceCount',direct+(direct===1?' direct':' directs')+' · '+(ids.length-direct)+' web'+(searching?' · recherche…':''));
  btn(box,'dismiss','Fermer',function(){panel(false)});
  var base=Math.max(0,pos-6);ids.slice(base,base+8).forEach(function(i,j){
-  var o=options[i];btn(box,choice===i?'on':'',(i===active?'●  ':'')+(base+j+1)+'  '+o.label+'  ·  '+(i===suspect?'Durée suspecte':o.embed?'Web':o.hls?'HLS':'MP4'),function(){start(i,0,true)})
+  var o=options[i];btn(box,choice===i?'on':'',(i===active?'●  ':'')+(base+j+1)+'  '+o.label+'  ·  '+(i===suspect?'Durée suspecte':o.embed?(checked[i]||'Web ?'):o.hls?'HLS':'MP4'),function(){start(i,0,true)})
  })
 }
 var searching=false,awaiting=false,reason='',failureInfo='';
 function play(m,ep){
- epoch++;removed={};active=suspect=-1;forced=false;playing={m:m,ep:ep};saveAt=0;player.style.display='block';options=[];choice=0;panel(false);
+ rememberPlayer();
+ epoch++;removed={};checked={};active=suspect=-1;forced=false;playing={m:m,ep:ep};saveAt=0;player.style.display='block';options=[];choice=0;panel(false);
  $('hud').style.display='none';$('film').textContent=m.title;$('notice').textContent='Préparation de la lecture…';
  searching=true;awaiting=true;reason='';failureInfo='';var stamp=epoch;
  function receive(d){
@@ -274,7 +290,8 @@ function start(i,mode,manual){
   $('notice').textContent='Vérification du lecteur…';
   request('check?sid='+encodeURIComponent(playing.sid)+'&n='+i,function(d){
    if(id!==attempt)return;
-   if(d&&d.dead){removed[i]=true;failureInfo=src.label+' indisponible';start(i+1,0);return}
+   if(!d||d.dead||d.unknown){if(d&&d.dead)removed[i]=true;else checked[i]='Non vérifié';failureInfo=src.label+' indisponible';start(i+1,0);return}
+   checked[i]='Web';
    showFrame(src,id)
   });return
  }

@@ -54,3 +54,9 @@ En l’absence de source directe, priorité aux cadres Uqload puis aux autres le
 Option Uqload pour les fichiers dont vous avez les droits et un compte Premium avec bande passante disponible. Configurer côté serveur UQLOAD_API_KEY et UQLOAD_ALLOWED_FILES (codes de fichiers autorisés séparés par des virgules). Sans ces deux variables, aucun appel Premium. L'API peut consommer du quota. Seules les réponses HTTPS sont acceptées. Ne pas publier la clé. Cette option ne donne pas de droits sur les fichiers tiers. Documentation : https://uqload.vc/api.html
 
 Le menu indique le nombre de liens directs et de cadres web distincts, sans garantir leur disponibilité. Ibdov est consulté pour les films. Les dimensions affichées en lecture proviennent de la vidéo décodée, les étiquettes de qualité des fournisseurs ne servent qu’au classement.
+
+## Sortir d'un lecteur sur PC
+
+Survoler le coin supérieur gauche pour afficher Retour et cliquer pour retrouver la fiche. En plein écran propre au lecteur tiers, quitter son plein écran avec Échap avant de revenir au coin. L'application crée une entrée dans l'historique pour le bouton Précédent du navigateur. Le cadre externe peut ajouter ses propres entrées ou intercepter le clavier.
+
+Les lecteurs web non testés sont marqués Web ?. Après 3,5 secondes sans réponse, une source reste accessible manuellement comme Non vérifié et la lecture automatique passe à la suivante. Le classement départage les sources Uqload de même langue et qualité annoncée en privilégiant uqload.cx. Cela ne garantit pas une meilleure définition pour chaque vidéo.
