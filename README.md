@@ -1,6 +1,8 @@
 # Movix TV pour Tizen — bêta indépendante
 
-Ce dossier est autonome. Aucun fichier de salon ou salon-v2 à installer. Le lanceur TizenBrew ouvre https://matheolelong.ddns.net:8081/movix/ . Ce chemin affiche encore l'ancien service tant que Caddy n'a pas été modifié. La branche de cette version est **tv-native**.
+Dans TizenBrew, le module GitHub matheolelong/MovixBrew@tv-native ouvre directement Movix TV avec la télécommande intégrée. Aucun second module à lancer. Le serveur reste indépendant.
+
+Lecteurs externes compatibles avec l’injection TizenBrew dans leur cadre vidéo — ↓ sélectionne Lecture, OK démarre ou met en pause, ← et → déplacent de 10 secondes après démarrage, ↑ ouvre les lecteurs. Certains sites exigent un clic. Test simulé avec node remote.test.cjs.
 
 ## Installation Debian
 
