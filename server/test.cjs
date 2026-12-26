@@ -3,6 +3,10 @@ const fs=require('node:fs');
 const {sources,order}=require('./providers.cjs');
 async function run(){
  function check(x,msg){if(!x)throw Error(msg)}
+ const {deadFrame}=require('./media.cjs');
+ const response=html=>async()=>({statusCode:200,headers:{'content-type':'text/html'},setEncoding(){},destroy(){},async *[Symbol.asyncIterator](){yield html}});
+ check(await deadFrame('test',response('<h1>File <span>Not</span>&nbsp;Found</h1>')),'Uqload returns HTTP 200 on missing files');
+ check(!await deadFrame('test',response('<script>var error="File Not Found"</script><video></video>')),'ignore script text');
  const {bestFirst}=require('./media.cjs');
  const low='#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\nlow';
  const high='#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nhigh';
@@ -10,15 +14,14 @@ async function run(){
  check(bestFirst(playlist+low+'\n'+high)===playlist+high+'\n'+low,'master order');
  check(bestFirst('#EXTM3U\nsegment1\nsegment2')==='#EXTM3U\nsegment1\nsegment2','segment order');
  const fixture=async url=>{
-  if(url.startsWith('https://vidzy.org/api/'))return {tmdb_id:42,available:true,detectedType:'movie'};
   if(url.startsWith('https://uqload.vc/api/'))return {status:200,result:{versions:[{url:'https://example.org/a.mp4',size:200}]}};
   if(url.includes('links/'))return {data:{links:['https://uqload.cx/embed-abcdefghijkl.html','https://vidzy.org/old']}};
   if(url.includes('purstream'))return {sources:[{url:'https://example.org/low.mp4',format:'mp4',quality:'360p'},{url:'https://example.org/hd.mp4',format:'mp4',quality:'1080p'}]};
   return {}
  };
- const ranked=(await sources('movie/42','',fixture,()=>{},{},null,{vidzy:true,key:'test',files:new Set(['abcdefghijkl'])})).sort(order);
+ const ranked=(await sources('movie/42','',fixture,()=>{},{},null,{key:'test',files:new Set(['abcdefghijkl'])})).sort(order);
  check(ranked[0].height===1080&&ranked[1].provider==='uqload'&&!ranked[1].embed,'quality and direct');
- check(ranked[3].host==='uqload.cx'&&ranked[4].official&&ranked[4].url.includes('autoplay=1'),'frame priority');
+ check(ranked[3].host==='uqload.cx'&&ranked[4].host==='vidzy.org','frame priority');
  const noKey=await sources('movie/42','',fixture);
  check(!noKey.some(x=>x.provider==='uqload'&&!x.embed),'no premium by default');
  const api=[];

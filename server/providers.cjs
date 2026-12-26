@@ -90,15 +90,6 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
   }
  }
  const jobs=routes.map(read);
- const tmdb=(movie||tv)[1];
- if(config.vidzy)jobs.push((async()=>{
-  const data=await get('https://vidzy.org/api/'+tmdb,1700);
-  if(data?.available!==true||String(data.tmdb_id)!==tmdb||
-   !(movie?data.detectedType==='movie':['tv','serie','series'].includes(data.detectedType)))return;
-  const path=movie?'movie/'+tmdb:'serie/'+tmdb+'/'+ep[2]+'/'+ep[1];
-  frames.push({provider:'vidzy',host:'vidzy.org',official:true,embed:true,rank:0,
-   url:'https://vidzy.org/'+path+'?autoplay=1&color=dc2626&hide=download,cast'})
- })().catch(()=>{}));
  if(movie&&imdb)jobs.push(Promise.resolve(imdb).then(x=>/^tt\d+$/.test(x)?read('imdb/movie/'+x):null).catch(()=>{}));
  await Promise.all(jobs);
  // Optional account access is restricted to explicitly configured file codes.
@@ -129,7 +120,7 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
   }))
  }
  // Append only after all direct candidates, keeping previous indices stable.
- const priority=s=>s.host.startsWith('uqload.')?0:s.official?1:2;
+ const priority=s=>s.host.startsWith('uqload.')?0:1;
  frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0));
  const hosts=new Set();
  stats.direct=result.length;

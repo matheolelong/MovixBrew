@@ -111,8 +111,8 @@ async function deadFrame(url,open=upstream){
    let html='';
    r.setEncoding('utf8');
    for await(const part of r){html+=part;if(html.length>=131072)break}
-   const visible=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
-   return /cette vid(?:é|&eacute;)o est momentan(?:é|&eacute;)ment indisponible|this video is (?:temporarily unavailable|no longer available)|this file has been deleted/i.test(visible)
+   const visible=html.replace(/<!--[\s\S]*?-->/g,' ').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ');
+   return /\bfile not found\b|cette vid(?:é|&eacute;)o est momentan(?:é|&eacute;)ment indisponible|this video is (?:temporarily unavailable|no longer available)|this file has been deleted/i.test(visible)
   }catch{return false}finally{r?.destroy()}
  };
  try{return await Promise.race([probe(),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),1400)})])}

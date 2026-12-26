@@ -94,18 +94,17 @@ async function handle(req,res){
   function flush(){
    clearTimeout(delay);
    for(const s of staged.splice(0).sort(order)){
-    const quality=s.height?' · '+s.height+'p':'';
     if(s.embed){
-     if(q.get('frames')==='1')items.push({label:(s.official?'Vidzy TV':s.host)+(s.rank?' · VO':'')+quality,embed:true,check:true,url:s.url});
+     if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,check:true,url:s.url});
     }else{
      const mediaId=relay.register(s.url,s.hls);
-     items.push({label:s.provider+(s.rank?' · VO':'')+quality,height:s.height||0,hls:s.hls,url:'media/'+sid+'/'+mediaId})
+     items.push({label:s.provider+(s.rank?' · VO':''),height:s.height||0,hls:s.hls,url:'media/'+sid+'/'+mediaId})
     }
    }
    published=true;notify()
   }
   const details=cache.get(id)?.data;
-  const config={vidzy:q.get('frames')==='1',minutes:details?.duration,key:process.env.UQLOAD_API_KEY,
+  const config={minutes:details?.duration,key:process.env.UQLOAD_API_KEY,
    files:new Set((process.env.UQLOAD_ALLOWED_FILES||'').split(',').map(x=>x.trim()))};
   const lookup=sources(id,ep,json,s=>{
    staged.push(s);
