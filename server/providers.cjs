@@ -25,7 +25,7 @@ function parse(body,episode,provider,stats={}){
    if(!hls&&!/mp4/i.test(format)&&!u.pathname.toLowerCase().endsWith('.mp4')){
     stats.embeds=true;
     const host=u.hostname.toLowerCase().replace(/^www\./,'');
-    if(/^(vidzy\.org|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
+    if(/^(vidzy\.org|vidara\.(?:to|so)|veev\.(?:to|com|pro)|lulustream\.(?:com|sbs|site|st)|doodstream\.com|dood\.(?:to|so|sh|ws|re)|uqload\.(?:vc|cx|to|io|net|co|com|is|ws|bz|cc)|voe\.sx|vidmoly\.(?:to|me|net)|video\.sibnet\.ru|supervideo\.tv)$/.test(host)
        &&u.pathname!=='/'&&!/\.(?:js|exe|apk|zip|html?\.zip)$/i.test(u.pathname)){
      found.push({height:quality(hint||lang),url:u.href,embed:true,host,rank:/vost|voeng/i.test(lang)?1:0})
     }
@@ -35,11 +35,12 @@ function parse(body,episode,provider,stats={}){
  }
  const list=x=>Array.isArray(x)?x:[];
  function item(s,lang){
-  if(typeof s==='string')return add(s,'',lang);
+  if(typeof s==='string')return add(s,provider==='ibdov'?'hls':'',lang);
   if(!s)return;
   const hint=s.height||s.resolution||s.quality||s.label||s.name;
   add(s.m3u8Url,'hls',lang,hint);
-  add(s.url||s.link||s.decoded_url,s.format||s.type||'',lang,hint)
+  if(provider==='ibdov'){add(s.url,'hls',lang,hint);return}
+  for(const raw of new Set([s.url,s.link,s.decoded_url,s.embed]))if(raw)add(raw,s.format||s.type||'',lang,hint)
  }
  for(const s of list(body?.sources))if(s)add(s.url,s.format||s.type||(['purstream','kisskh'].includes(provider)?'hls':''),s.name,s.height||s.resolution||s.quality||s.name);
  for(const [lang,entries] of Object.entries(body?.links||{}))for(const s of list(entries))item(s,lang);
@@ -47,7 +48,7 @@ function parse(body,episode,provider,stats={}){
  const data=Array.isArray(body?.data)?body.data[0]:body?.data;
  for(const link of list(data?.links)){
   if(!link)continue;
-  const url=typeof link==='string'?link:link.url;
+  const url=typeof link==='string'?link:link.url||link.link;
   add(body.m3u8ByPlayer?.[url],'hls',link.language);item(link,link.language)
  }
  for(const s of list(body?.current_episode?.player_links).length?body.current_episode.player_links:list(body?.player_links))item(s,s?.language);
@@ -64,6 +65,7 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
  const id=movie?'movie/'+movie[1]:'tv/'+tv[1],q=movie?'':'?season='+ep[2]+'&episode='+ep[1];
  const routes=['tmdb/'+id+q,'links/'+id+q,'wiflix/'+id+(movie?'':'/'+ep[2]+'?episode='+ep[1]),'j1f/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1]),'purstream/'+id+'/stream'+q,'fstream/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1])];
  routes.push('swiftflow/'+id+(movie?'':'/season/'+ep[2]+'?episode='+ep[1]),'cpasmal/'+id+(movie?'':'/'+ep[2]+'/'+ep[1]+'?episode='+ep[1]),'kisskh/'+id+q);
+ if(movie)routes.push('ibdov/'+id);
  if(tv)routes.push('drama/'+id+q);
  const result=[],frames=[],seen=new Set();
  stats.ok=0;stats.failed=0;stats.pending=0;
@@ -79,8 +81,8 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
    if(body?.pending){stats.pending++;return}
    const items=parse(body,ep?.[1],provider,stats);
    stats.ok++;
-   for(const s of items)if(!seen.has(s.url)&&result.length<16){
-    seen.add(s.url);const entry={...s,provider};if(s.embed){if(frames.length<32)frames.push(entry)}else{result.push(entry);emit(entry)}
+   for(const s of items)if(!seen.has(s.url)&&(s.embed?frames.length:result.length)<96){
+    seen.add(s.url);const entry={...s,provider};if(s.embed){frames.push(entry)}else{result.push(entry);emit(entry)}
    }
   }catch(e){
    if(e.message==='HTTP 404')stats.ok++;
@@ -130,11 +132,13 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
  const priority=s=>s.host.startsWith('uqload.')?0:s.official?1:2;
  frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0));
  const hosts=new Set();
+ stats.direct=result.length;
  for(const entry of frames){
   if(hosts.has(entry.host))continue;
   hosts.add(entry.host);result.push(entry);emit(entry)
  }
- for(const entry of frames)if(!result.includes(entry)&&result.length<20){result.push(entry);emit(entry)}
+ for(const entry of frames)if(!result.includes(entry)&&result.length<128){result.push(entry);emit(entry)}
+ stats.integrated=result.length-stats.direct;
  return result
 }
 function order(a,b){

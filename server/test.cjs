@@ -27,7 +27,7 @@ async function run(){
   if(url.includes('fstream/'))return {players:{VFF:[{m3u8Url:'https://example.org/a.m3u8'}]}};
   throw Error('502')
  });
- check(api.length===9&&m.length===1&&m[0].hls,'movie');
+ check(api.length===10&&m.length===1&&m[0].hls,'movie');
  const tv=await sources('tv/4','3-2',async url=>url.includes('season/2?episode=3')?{episodes:{3:{languages:{VF:[{url:'https://example.org/b.mp4'}]}}}}:{});
  check(tv.length===1&&!tv[0].hls,'episode');
  const late=[];
@@ -44,6 +44,14 @@ async function run(){
  check(late.length===2&&late[1].hls,'late source');
  const embeds=await sources('movie/42','',async url=>url.includes('links/')?{data:{links:['https://vidzy.org/embed-demo','https://uqload.cx/embed-test.html','https://uqload.cx.example.org/embed','http://vidzy.org/test']}}:{});
  check(embeds.length===2&&embeds[0].host==='uqload.cx'&&embeds[1].embed,'allowed frames and ordering');
+ const many=Array.from({length:40},(_,i)=>({link:'https://uqload.cx/embed-'+i+'.html'}));
+ const stats={};
+ const expanded=await sources('movie/42','',async url=>{
+  if(url.includes('/ibdov/'))return {success:true,players:{vf:[{url:'https://example.org/manifest'}]}};
+  if(url.includes('/links/'))return {data:{links:many.concat(many[0],{url:'https://vidara.to/embed-demo'})}};
+  return {}
+ },()=>{},stats);
+ check(expanded.length===42&&expanded[0].hls&&stats.direct===1&&stats.integrated===41,'direct HLS, 40 variants, new host and duplicate');
  let frameNode,duration=600;
  let moreCallback,down,els={},calls=[],store={};
  class El{

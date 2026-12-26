@@ -46,3 +46,5 @@ input{width:48vw;border-radius:.7vw;margin-bottom:2vh}.key{width:5.2vw;border-ra
 #panel{z-index:4}#panel .dismiss{position:absolute;top:5vh;right:1vw;width:auto;color:#ccc}
 #panel button:hover{background:#eee;color:#111}
 #notice:not(:empty){background:rgba(0,0,0,.8);border-radius:.7vw;padding:1vw}
+
+.sourceCount{color:#aaa;font-size:1.16vw;margin-bottom:1.6vh}#panel button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.25vw}
