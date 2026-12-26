@@ -80,12 +80,28 @@ async function handle(req,res){
   s.time=Date.now();return s.relay.serve(req,res,stream[2])
  }
  if(p==='/sources'&&/^(movie|tv)\/\d{1,10}$/.test(id)){
-  const choices=await sources(id,q.get('ep')||'');
-  if(!choices.length)return send(200,[]);
-  const relay=media.create(),sid=randomUUID();
-  while(sessions.size>=12)sessions.delete(sessions.keys().next().value);
-  sessions.set(sid,{relay,peer,time:Date.now()});
-  return send(200,choices.map(s=>({label:s.provider,hls:s.hls,url:'media/'+sid+'/'+relay.register(s.url,s.hls)})))
+  const ep=q.get('ep')||'';
+  if(id.startsWith('tv/')&&!/^\d{1,5}-\d{1,4}$/.test(ep))return send(400,{});
+  const relay=media.create(),sid=randomUUID(),stats={},items=[];
+  for(const [k,v] of sessions)if(sessions.size>=12&&v.done)sessions.delete(k);
+  if(sessions.size>=12)return send(429,{error:'Trop de recherches en cours'});
+  const session={relay,peer,time:Date.now(),items,stats,done:false};
+  sessions.set(sid,session);
+  let notify;
+  const first=new Promise(resolve=>{notify=resolve});
+  const lookup=sources(id,ep,json,s=>{
+   const mediaId=relay.register(s.url,s.hls);
+   items.push({label:s.provider+(s.rank?' · VO':''),hls:s.hls,url:'media/'+sid+'/'+mediaId});
+   notify()
+  },stats,cache.get(id)?.data?.imdb).finally(()=>{session.done=true;notify()});
+  if(!q.has('progressive')){await lookup;return send(200,items)}
+  await first;
+  return send(200,{sid,items,stats,done:session.done})
+ }
+ if(p==='/more'){
+  const sid=q.get('sid'),s=sessions.get(sid);
+  if(!s||s.peer!==peer)return send(404,{});
+  return send(200,{sid,items:s.items,stats:s.stats,done:s.done})
  }
  if(!key)return send(503,{error:'Clé TMDB manquante sur le serveur'});
  if(p==='/page'&&/^[0-3]$/.test(id)){
@@ -99,7 +115,7 @@ async function handle(req,res){
  if(p==='/details'&&/^(movie|tv)\/\d{1,10}$/.test(id)){
   return send(200,await cached(id,async()=>{
    const d=await tmdb(id,{append_to_response:'credits,similar'});
-   return {...card(d,id.split('/')[0]),genres:d.genres.map(x=>x.name).join(' · '),duration:d.runtime,
+   return {imdb:d.imdb_id,...card(d,id.split('/')[0]),genres:d.genres.map(x=>x.name).join(' · '),duration:d.runtime,
     seasons:(d.seasons||[]).filter(s=>s.season_number&&s.episode_count).map(s=>s.season_number),
     cast:(d.credits?.cast||[]).slice(0,12).map(x=>({title:x.name,img:x.profile_path,desc:x.character})),
     similar:(d.similar?.results||[]).filter(x=>!x.adult).map(x=>card(x,id.split('/')[0]))}

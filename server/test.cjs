@@ -9,10 +9,22 @@ async function run(){
   if(url.includes('fstream/'))return {players:{VFF:[{m3u8Url:'https://example.org/a.m3u8'}]}};
   throw Error('502')
  });
- check(api.length===6&&m.length===1&&m[0].hls,'movie');
+ check(api.length===9&&m.length===1&&m[0].hls,'movie');
  const tv=await sources('tv/4','3-2',async url=>url.includes('season/2?episode=3')?{episodes:{3:{languages:{VF:[{url:'https://example.org/b.mp4'}]}}}}:{});
  check(tv.length===1&&!tv[0].hls,'episode');
- let down,els={},calls=[],store={};
+ const late=[];
+ let release;
+ const wait=new Promise(resolve=>{release=resolve});
+ const work=sources('movie/99','',async url=>{
+  if(url.includes('cpasmal'))return {links:{vf:[{link:'https://example.org/a.mp4'}]}};
+  if(url.includes('kisskh')){await wait;return {sources:[{url:'https://example.org/master',type:'hls'}]}}
+  return {}
+ },s=>late.push(s));
+ await Promise.resolve();await Promise.resolve();
+ check(late.length===1,'early source');
+ release();await work;
+ check(late.length===2&&late[1].hls,'late source');
+ let moreCallback,down,els={},calls=[],store={};
  class El{
   constructor(){this.style={};this.children=[]}
   appendChild(x){this.children.push(x);return x}
@@ -26,15 +38,19 @@ async function run(){
  class X{
   open(_,url){this.url=url;calls.push(url)}
   send(){
+   if(this.url.startsWith('more?')){
+    moreCallback=()=>{this.responseText=JSON.stringify({done:true,items:[{url:'media/example.mp4',label:'test'},{url:'media/second.mp4',label:'late'}]});this.onload()};return
+   }
    const item={id:'movie/1',title:'Film'};
    this.responseText=JSON.stringify(this.url.startsWith('page')?[{name:'Tendances',items:[item]}]:
-    this.url.startsWith('details')?item:[{url:'media/example.mp4',label:'test'}]);
+    this.url.startsWith('details')?item:{items:[{url:'media/example.mp4',label:'test'}],done:false,sid:'session'});
    this.onload()
   }
  }
- Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))({},doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,()=>1,()=>1,()=>{});
+ Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))({},doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,(fn,ms)=>{if(ms===650)fn();return 1},()=>1,()=>{});
  const press=(...keys)=>keys.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  press(13,13);check(els.video.src==='media/example.mp4','play');press(39,13);check(els.video.currentTime===11&&els.video.paused,'remote');
+ els.video.onerror();check(els.notice.textContent.includes('autre lecteur'),'waiting');moreCallback();check(els.video.src==='media/second.mp4','late fallback');
  press(10009,10009,37,40,13);check(calls.at(-1)==='page?id=1','rail');
  console.log('TV simulation OK')
 }

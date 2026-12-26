@@ -35,11 +35,13 @@ async function upstream(url,range,signal,hops=0){
 }
 function rewrite(body,link){
  if(!body.trimStart().startsWith('#EXTM3U')||/#EXT-X-(?:SESSION-)?KEY:|#EXT-X-CONTENT-STEERING:/i.test(body))throw Error('unsupported playlist');
+ let variant=false;
  return body.split(/\r?\n/).map(line=>{
   const t=line.trim();
   if(!t)return '';
-  if(t[0]!=='#')return link(t);
-  return t.replace(/\bURI="([^"]+)"/g,(_,uri)=>'URI="'+link(uri)+'"');
+  if(t[0]!=='#'){const out=link(t,variant);variant=false;return out}
+  if(t.startsWith('#EXT-X-STREAM-INF:'))variant=true;
+  return t.replace(/\bURI="([^"]+)"/g,(_,uri)=>'URI="'+link(uri,/^#EXT-X-(MEDIA|I-FRAME-STREAM-INF):/.test(t))+'"');
  }).join('\n');
 }
 function create(){
@@ -56,7 +58,7 @@ function create(){
   if(!url){res.writeHead(404);res.end();return}
   const abort=new AbortController();
   res.once('close',()=>abort.abort());
-  const range=req.headers.range;
+  const range=id.endsWith('.m3u8')?undefined:req.headers.range;
   if(range&&!/^bytes=(?:\d+-\d*|-\d+)$/.test(range)){res.writeHead(416);res.end();return}
   const r=await upstream(url,range,abort.signal);
   try{
@@ -68,7 +70,7 @@ function create(){
    if(id.endsWith('.m3u8')||mime.includes('mpegurl')){
     let body='';r.setEncoding('utf8');
     for await(const part of r){body+=part;if(body.length>1500000)throw Error('playlist limit')}
-    const out=rewrite(body,uri=>register(new URL(uri,r.finalURL).href));
+    const out=rewrite(body,(uri,playlist)=>register(new URL(uri,r.finalURL).href,playlist));
     res.setHeader('Content-Type','application/vnd.apple.mpegurl');res.end(out);return;
    }
    if(!/^(video\/(mp4|mp2t|webm|iso.segment)|audio\/(aac|mp4|mpeg)|application\/octet-stream|text\/vtt)$/.test(mime))throw Error('unsupported media type');
