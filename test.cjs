@@ -1,5 +1,8 @@
-const {home,allowed,point,qualifies,control}=require('./logic.cjs')
+const {home,allowed,point,qualifies,control,route,catalog}=require('./logic.cjs')
 const check=(x,s)=>{if(!x)throw Error(s)}
+check(catalog('search','Sintel')&&catalog('page','2')&&catalog('season','tv/3/season/1'),'catalog')
+check(!catalog('sources','1')&&!route('movie/1?next=x')&&!route('tv/4','xx'),'no media lookup')
+check(route('movie/1')===home+'watch/movie/1'&&route('tv/3','5-2')===home+'tv/3','PC URL')
 check(home==='https://movix.show/'&&allowed(home+'watch/movie/123'),'site')
 check(!allowed('https://movix.show.example.org/')&&!allowed('https://movix.show@other.org/')&&!allowed('file:///x'),'navigation')
 check(point({x:0.5,y:1},412,760).y===759,'tap')
@@ -16,6 +19,6 @@ check(!qualifies(call('volume',0)),'muted preview')
 for(const name of ['main.cjs','phone.js']){
  const code=require('node:fs').readFileSync(__dirname+'/'+name,'utf8')
  Function(code)
- check(!/\/movix\/|TMDB|sources\?|hls\.js|Aucun flux direct/i.test(code),'legacy route')
+ check(!/capturePage|sources\?|hls\.js|Aucun flux direct|image\/jpeg;base64/i.test(code),'legacy route')
 }
 console.log('Salon site OK')

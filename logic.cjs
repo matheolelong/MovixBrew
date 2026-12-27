@@ -21,6 +21,7 @@ function control(action,n){
  const v=video
  if(action==='toggle'){if(v.paused)v.play().catch(()=>{});else v.pause()}
  if(action==='volume'){v.muted=false;v.volume=n}
+ if(action==='position'&&isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,n))
  if(action==='seek'&&isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+n))
  if(action==='full'&&!document.fullscreenElement){v.controls=true;v.requestFullscreen().catch(()=>{})}
  if(action==='exit'){
@@ -29,4 +30,31 @@ function control(action,n){
  }
  return {area,time:v.currentTime,duration:v.duration||0,paused:v.paused,muted:v.muted||!v.volume,ready:v.readyState}
 }
-module.exports={home,allowed,point,qualifies,control}
+const base='https://matheolelong.ddns.net:8081/movix/'
+function catalog(path,id){
+ return typeof id==='string'&&({page:/^[0-3]$/,details:/^(movie|tv)\/\d{1,10}$/,season:/^tv\/\d{1,10}\/season\/\d{1,4}$/,search:/^.{1,90}$/}[path])?.test?.(id)
+}
+function route(id,ep=''){
+ if(typeof id!=='string'||typeof ep!=='string')return
+ if(/^movie\/\d{1,10}$/.test(id)&&!ep)return home+'watch/'+id
+ if(/^tv\/\d{1,10}$/.test(id)&&/^\d{1,5}-\d{1,4}$/.test(ep))return home+id
+}
+function episode(n,season){
+ const text=b=>(b.innerText||'').trim()
+ const visible=b=>b.getClientRects().length&&!b.disabled
+ const labels=Array.from(document.querySelectorAll('button,[role="button"],[role="tab"],a')).filter(visible)
+ const pick=new RegExp('^Saison\\s+'+season+'$','i')
+ const select=Array.from(document.querySelectorAll('select')).find(s=>Array.from(s.options).some(o=>pick.test(o.text.trim())))
+ if(select){
+  const o=Array.from(select.options).find(o=>pick.test(o.text.trim()))
+  if(select.value!==o.value){select.value=o.value;select.dispatchEvent(new Event('change',{bubbles:true}));return 'wait'}
+ }else{
+  const tab=labels.find(b=>pick.test(text(b)))
+  if(tab&&!tab.dataset.salonChosen){tab.dataset.salonChosen='1';tab.click();return 'wait'}
+  if(!tab&&season!==1)return 'wait'
+ }
+ const matches=labels.filter(b=>new RegExp('^(?:Épisode\\s+)?'+n+'(?:\\.\\s|$)','i').test(text(b)))
+ if(matches.length!==1)return 'wait'
+ matches[0].click();return 'ok'
+}
+module.exports={home,allowed,point,qualifies,control,base,catalog,route,episode}
