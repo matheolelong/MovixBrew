@@ -1,17 +1,8 @@
 {
   "name": "movix-tv-tizen",
-  "version": "1.0.0-beta.2",
-  "packageType": "mods",
+  "version": "1.0.0-beta.3",
+  "packageType": "app",
   "appName": "Movix TV",
-  "websiteURL": "https://matheolelong.ddns.net:8081/movix/",
-  "main": "remote.js",
-  "keys": [
-    "MediaPlay",
-    "MediaPause",
-    "MediaPlayPause",
-    "MediaRewind",
-    "MediaFastForward"
-  ],
-  "evaluateScriptOnDocumentStart": false,
-  "description": "Sélection de Lecture avec les flèches dans les lecteurs intégrés."
+  "appPath": "launch.html",
+  "keys": []
 }

@@ -77,10 +77,10 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
   const provider=route.split('/')[0];
   try{
    const url='https://api.movix.men/api/'+route;
-   let body=await get(url,4500);
+   let body=await get(url,3000);
    if(body?.pending){
     await new Promise(resolve=>setTimeout(resolve,900));
-    body=await get(url,3500)
+    body=await get(url,2000)
    }
    if(body?.pending){stats.pending++;return}
    const items=parse(body,ep?.[1],provider,stats);
@@ -123,17 +123,8 @@ async function sources(path,action,get=json,emit=()=>{},stats={},imdb=null,confi
    }catch{}
   }))
  }
- // Append only after all direct candidates, keeping previous indices stable.
- const priority=s=>s.host.startsWith('uqload.')?0:1;
- frames.sort((a,b)=>priority(a)-priority(b)||a.rank-b.rank||(b.height||0)-(a.height||0)||Number(b.host==="uqload.cx")-Number(a.host==="uqload.cx")||a.host.localeCompare(b.host)||a.url.localeCompare(b.url));
- const hosts=new Set();
  stats.direct=result.length;
- for(const entry of frames){
-  if(hosts.has(entry.host))continue;
-  hosts.add(entry.host);result.push(entry);emit(entry)
- }
- for(const entry of frames)if(!result.includes(entry)&&result.length<128){result.push(entry);emit(entry)}
- stats.integrated=result.length-stats.direct;
+ stats.integrated=0;
  return result
 }
 function order(a,b){

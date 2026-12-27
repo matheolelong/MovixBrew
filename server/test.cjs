@@ -3,16 +3,8 @@ const fs=require('node:fs');
 const {sources,order}=require('./providers.cjs');
 async function run(){
  function check(x,msg){if(!x)throw Error(msg)}
- const {deadFrame}=require('./media.cjs');
- const response=html=>async()=>({statusCode:200,headers:{'content-type':'text/html'},setEncoding(){},destroy(){},async *[Symbol.asyncIterator](){yield html}});
- check(await deadFrame('test',response('<h1>File <span>Not</span>&nbsp;Found</h1>')),'Uqload returns HTTP 200 on missing files');
- check(!await deadFrame('test',response('<script>var error="File Not Found"</script><video></video>')),'ignore script text');
- check(await deadFrame('test',response('Not Found : video you are looking for is not found')),'dood missing');
- check(await deadFrame('test',async()=>({statusCode:522,destroy(){}})),'origin down');
- check(await deadFrame('test',async()=>({statusCode:200,headers:{'x-frame-options':'SAMEORIGIN'},destroy(){}})),'frame policy');
- check(await deadFrame('test',async()=>{throw Error('timeout')})===null,'unknown is not success');
  const sorted=await sources('movie/5','',async url=>url.includes('/wiflix/')?{players:{vf:['https://uqload.vc/a','https://uqload.cx/b']}}:{});
- check(sorted[0].host==='uqload.cx','stable priority');
+ check(!sorted.length,'external only');
  const {bestFirst}=require('./media.cjs');
  const low='#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\nlow';
  const high='#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080\nhigh';
@@ -27,7 +19,7 @@ async function run(){
  };
  const ranked=(await sources('movie/42','',fixture,()=>{},{},null,{key:'test',files:new Set(['abcdefghijkl'])})).sort(order);
  check(ranked[0].height===1080&&ranked[1].provider==='uqload'&&!ranked[1].embed,'quality and direct');
- check(ranked[3].host==='uqload.cx'&&ranked[4].host==='vidzy.org','frame priority');
+ check(ranked.length===3&&ranked.every(s=>!s.embed),'only direct');
  const noKey=await sources('movie/42','',fixture);
  check(!noKey.some(x=>x.provider==='uqload'&&!x.embed),'no premium by default');
  const api=[];
@@ -52,7 +44,7 @@ async function run(){
  release();await work;
  check(late.length===2&&late[1].hls,'late source');
  const embeds=await sources('movie/42','',async url=>url.includes('links/')?{data:{links:['https://vidzy.org/embed-demo','https://uqload.cx/embed-test.html','https://uqload.cx.example.org/embed','http://vidzy.org/test']}}:{});
- check(embeds.length===2&&embeds[0].host==='uqload.cx'&&embeds[1].embed,'allowed frames and ordering');
+ check(!embeds.length,'no frames');
  const many=Array.from({length:40},(_,i)=>({link:'https://uqload.cx/embed-'+i+'.html'}));
  const stats={};
  const expanded=await sources('movie/42','',async url=>{
@@ -60,14 +52,14 @@ async function run(){
   if(url.includes('/links/'))return {data:{links:many.concat(many[0],{url:'https://vidara.to/embed-demo'})}};
   return {}
  },()=>{},stats);
- check(expanded.length===42&&expanded[0].hls&&stats.direct===1&&stats.integrated===41,'direct HLS, 40 variants, new host and duplicate');
+ check(expanded.length===1&&expanded[0].hls&&stats.direct===1&&stats.integrated===0,'direct HLS, 40 variants, new host and duplicate');
  const diagnostics={};
  const aliases=await sources('movie/5','',async url=>url.includes('/wiflix/')?{players:{vf:[
   {url:'https://oneupload.to/embed-test'},{url:'https://vidzy.cc/embed-test'},
   {url:'https://oneupload.to.example.org/embed-test?token=private'}
  ]}}:{},()=>{},diagnostics);
- check(aliases.length===2&&diagnostics.rejectedHosts['wiflix / oneupload.to.example.org']===1&&!JSON.stringify(diagnostics).includes('private'),'aliases and anonymous rejection counts');
- let frameNode,duration=600;
+ check(aliases.length===0&&diagnostics.rejectedHosts['wiflix / oneupload.to.example.org']===1&&!JSON.stringify(diagnostics).includes('private'),'aliases and anonymous rejection counts');
+ let frameNode,duration=600,plays=0,delayPlay=false;
  let moreCallback,down,els={},calls=[],store={};
  class El{
   constructor(){this.style={};this.children=[]}
@@ -79,7 +71,7 @@ async function run(){
   set innerHTML(v){this.children=[]}
   set id(v){els[v]=this}
   removeAttribute(){} load(){} pause(){this.paused=true}
-  play(){this.paused=false;this.duration=duration;this.currentTime=1;this.onplaying()}
+  play(){plays++;if(delayPlay)return;this.paused=false;this.duration=duration;this.currentTime=1;this.onplaying()}
   click(){this.onclick()}
  }
  const doc={getElementById:id=>els[id]||(els[id]=new El()),createElement:()=>new El(),addEventListener:(_,fn)=>down=fn};
@@ -101,24 +93,31 @@ async function run(){
  Function('window','document','localStorage','XMLHttpRequest','setTimeout','setInterval','clearTimeout',fs.readFileSync(__dirname+'/ui.js','utf8'))(win,doc,{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},X,(fn,ms)=>{if(ms===650)fn();return 1},()=>1,()=>{});
  const press=(...keys)=>keys.forEach(keyCode=>down({keyCode,preventDefault(){}}));
  press(13,13);check(els.video.src==='media/example.mp4','play');press(39,13);check(els.video.currentTime===11&&els.video.paused,'remote');
- els.video.onerror();check(els.notice.textContent.includes('autre lecteur'),'waiting');moreCallback();check(els.video.src==='media/second.mp4','late fallback');
- els.video.onerror();
- check(frameNode&&frameNode.src.includes('uqload.cx')&&!frameNode.sandbox.includes('popups'),'frame after failed direct');
- const oldFrame=frameNode;
- press(37,39);check(frameNode===oldFrame,'arrows must not switch player');
- press(38);check(els.panel.style.display==='block'&&els.panel.children[0].textContent==='Lecteurs · 3','picker excludes known dead frame');press(10009);
- press(10009,10009,37,40,13);check(!frameNode,'frame cleanup');check(calls.at(-1)==='page?id=1','rail');
- press(13,13);els.video.onerror();moreCallback();els.video.onerror();
- press(38,38,13);check(!frameNode&&els.video.src==='media/second.mp4','manual picker');
- press(10009);duration=180;press(13);moreCallback();
- check(frameNode&&frameNode.src.includes('uqload.cx'),'skip incomplete video');
- press(38,38,13);check(!frameNode&&els.notice.textContent.includes('Durée inhabituelle'),'manual override');
- press(10009,13);moreCallback();
- check(frameNode,'frame before mouse back');
+ els.video.onerror();moreCallback();
+ check(els.notice.textContent.includes('interrompue')&&plays===1,'no restart after playback error');
+ press(10009);duration=180;press(13);const n=plays;moreCallback();
+ check(!frameNode&&els.video.src==='media/example.mp4'&&plays===n&&els.notice.textContent.includes('Durée inhabituelle'),'late results do not replace playing film');
+ press(38);check(els.panel.children[0].textContent==='Lecteurs · 2','no external menu entries');
+ press(40,13);check(els.video.src==='media/second.mp4','manual picker');
+ press(10009);delayPlay=true;press(13);const pending=plays;press(13);
+ check(pending===plays,'OK during loading does not restart');
+ els.video.onerror();moreCallback();check(els.video.src==='media/second.mp4','fallback before first frame');
+ els.video.onerror();check(!frameNode&&!calls.some(s=>s.includes('frames=')||s.startsWith('check?')),'never load embedded players');
+ delayPlay=false;
  els.player.children.find(el=>el.className.indexOf('exitMovie')===0).click();
  check(!frameNode&&els.player.style.display==='none'&&backs>0,'mouse back');
  press(13);moreCallback();onPop({state:null});
  check(!frameNode&&els.player.style.display==='none','browser back');
+ let listener,opens=0;
+ doc.body=new El();els.video=doc.getElementById('video');
+ win.webapis={avplay:{
+  open(){opens++},setDisplayRect(){},setListener(l){listener=l},prepareAsync(ok){ok()},
+  getDuration(){return 180000},play(){},pause(){},stop(){},close(){}
+ }};
+ press(13);press(13);check(opens===1&&listener,'single Samsung open');
+ listener.oncurrentplaytime(1000);moreCallback();listener.oncurrentplaytime(2000);
+ check(opens===1&&els.notice.textContent.indexOf('Chargement')===-1,'Samsung stays on current source');
+ press(10009);listener.onerror();check(opens===1&&els.player.style.display==='none','ignore old Samsung errors');
  console.log('TV simulation OK')
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

@@ -94,9 +94,7 @@ async function handle(req,res){
   function flush(){
    clearTimeout(delay);
    for(const s of staged.splice(0).sort(order)){
-    if(s.embed){
-     if(q.get('frames')==='1')items.push({label:s.host+(s.rank?' · VO':''),embed:true,check:true,url:s.url});
-    }else{
+    if(!s.embed){
      const mediaId=relay.register(s.url,s.hls);
      items.push({label:s.provider+(s.rank?' · VO':''),height:s.height||0,hls:s.hls,url:'media/'+sid+'/'+mediaId})
     }
@@ -107,22 +105,14 @@ async function handle(req,res){
   const config={minutes:details?.duration,key:process.env.UQLOAD_API_KEY,
    files:new Set((process.env.UQLOAD_ALLOWED_FILES||'').split(',').map(x=>x.trim()))};
   const lookup=sources(id,ep,json,s=>{
+   if(s.embed)return;
    staged.push(s);
    if(published)flush();
-   else if(!delay&&!s.embed)delay=setTimeout(flush,s.height&&s.height<720?950:300)
+   else if(!delay)delay=setTimeout(flush,100)
   },stats,details?.imdb,config).finally(()=>{session.done=true;flush()});
   if(!q.has('progressive')){await lookup;return send(200,items)}
   await first;
   return send(200,{sid,items,stats,done:session.done})
- }
- if(p==='/check'){
-  const session=sessions.get(q.get('sid')),item=session?.items[Number(q.get('n'))];
-  if(!session||session.peer!==peer||!item?.embed)return send(404,{});
-  session.checks??=new Map();
-  if(!session.checks.has(item.url))session.checks.set(item.url,media.deadFrame(item.url));
-  const result=await session.checks.get(item.url);
-  if(result===null)session.checks.delete(item.url);
-  return send(200,{dead:result===true,unknown:result===null})
  }
  if(p==='/more'){
   const sid=q.get('sid'),s=sessions.get(sid);
