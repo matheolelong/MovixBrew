@@ -70,4 +70,34 @@ function episode(n,season){
  if(matches.length!==1)return 'wait'
  matches[0].click();return 'ok'
 }
-module.exports={home,allowed,point,qualifies,control,base,catalog,route,episode}
+// Executed inside the page. Only click visible, unobstructed playback controls.
+function advance(stage,main){
+ const clean=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^[^a-z]+/,'').replace(/\s+/g,' ').trim()
+ const visible=b=>{
+  if(b.disabled||b.getAttribute('aria-disabled')==='true'||b.closest('a,form,[inert],[aria-hidden="true"]'))return false
+  const r=b.getBoundingClientRect()
+  if(r.width<8||r.height<8||getComputedStyle(b).opacity==='0')return false
+  const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
+  return hit&&b.contains(hit)
+ }
+ const icon='.vjs-big-play-button,.plyr__control--overlaid,.jw-display-icon-container .jw-icon-display,.mejs__overlay-play'
+ const buttons=Array.from(document.querySelectorAll('button,[role="button"],'+icon))
+ const label=b=>clean((b.innerText||'').trim()||b.getAttribute('aria-label')||b.getAttribute('title'))
+ const press=(b,step)=>{b.click();return step}
+ if(main){
+  const ad=buttons.find(b=>label(b)==='voir une publicite'&&visible(b))
+  if(ad)return stage===0?press(ad,1):'wait'
+  const play=buttons.find(b=>label(b)==='lecture'&&visible(b))
+  if(play&&/merci pour ton aide/i.test(document.body.innerText))return stage<2?press(play,2):'wait'
+ }
+ if(stage>=3)return null
+ const videos=Array.from(document.querySelectorAll('video')).filter(v=>{
+  const r=v.getBoundingClientRect()
+  return r.width*r.height>=22000&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth
+ })
+ if(videos.some(v=>!v.paused&&!v.ended&&v.readyState>=2&&v.currentTime>0))return 'playing'
+ const play=buttons.find(b=>(b.matches(icon)||/^(lecture|lire|play|play video|lancer la lecture|lancer maintenant|lire la video)( \(k\))?$/.test(label(b)))&&visible(b))
+ if(play&&(stage===2||videos.length||play.matches(icon)||main&&location.pathname.startsWith('/watch/')))return press(play,3)
+ return null
+}
+module.exports={advance,home,allowed,point,qualifies,control,base,catalog,route,episode}

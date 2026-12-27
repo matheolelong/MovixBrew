@@ -1,4 +1,4 @@
-const {home,allowed,point,qualifies,control,route,catalog,episode}=require('./logic.cjs')
+const {advance,home,allowed,point,qualifies,control,route,catalog,episode}=require('./logic.cjs')
 const check=(x,s)=>{if(!x)throw Error(s)}
 check(catalog('search','Sintel')&&catalog('page','2')&&catalog('season','tv/3/season/1'),'catalog')
 check(!catalog('sources','1')&&!route('movie/1?next=x')&&!route('tv/4','xx'),'no media lookup')
@@ -45,4 +45,26 @@ check(choose([{label:'',aria:'Lire Saison 1 – Épisode 1'}])===0,'accessible l
 check(choose([{label:'Commencer S1 É1',hidden:true},{label:'Commencer S1 É1',disabled:true}])===-1,'hidden or disabled')
 check(choose(['Commencer'+String.fromCharCode(10)+'S1'+String.fromCharCode(160)+'É1'])===0,'line breaks')
 check(choose(['Télécharger S1 É1','Bande-annonce S1 É1'])===-1,'no unrelated clicks')
+function simulate(stage,label,options={}){
+ let count=0
+ const rect={left:0,top:0,right:500,bottom:400,width:500,height:400}
+ const button={innerText:label,disabled:options.disabled,getAttribute:()=>null,closest:()=>false,
+  getBoundingClientRect:()=>rect,contains:x=>x===button,matches:()=>false,click(){count++}}
+ const doc={body:{innerText:options.message||''},elementFromPoint:()=>options.covered?{}:button,
+  querySelectorAll:q=>q==='video'?options.video?[{getBoundingClientRect:()=>rect,paused:false,currentTime:1,readyState:4}]:[]:[button]}
+ const step=Function('document','location','getComputedStyle','innerWidth','innerHeight','return ('+advance.toString()+')')(doc,{pathname:'/watch/movie/5'},()=>({opacity:'1'}),800,600)
+ const result=step(stage,!options.child)
+ check(count===(typeof result==='number'?1:0),'one click at most')
+ return result
+}
+const first=simulate(0,'Voir une publicité')
+check(first===1&&simulate(first,'Voir une publicité')==='wait','gate once')
+const thanks={message:'Merci pour ton aide !'}
+const second=simulate(first,'▶ Lecture',thanks)
+check(second===2&&simulate(second,'Lecture',thanks)==='wait','confirmation once')
+check(simulate(second,'Play',{child:true})===3,'optional player')
+check(simulate(second,'Lecture',{child:true,video:true})==='playing','never pause')
+check(!simulate(0,'Voir une publicité',{child:true}),'ignore embedded ad')
+check(!simulate(0,'Lecture',{covered:true})&&!simulate(0,'Lecture',{disabled:true}),'blocked buttons')
+check(!simulate(0,'Passe VIP')&&!simulate(0,'Télécharger'),'unrelated buttons')
 console.log('Salon site OK')

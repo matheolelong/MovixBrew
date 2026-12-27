@@ -1,5 +1,5 @@
 const {app,BrowserWindow,screen,globalShortcut,powerSaveBlocker,dialog}=require('electron')
-const {home,allowed,point,qualifies,control,base,catalog,route,episode}=require('./logic.cjs')
+const {advance,home,allowed,point,qualifies,control,base,catalog,route,episode}=require('./logic.cjs')
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os')
 const {WebSocketServer}=require('ws'),qr=require('qrcode')
 const token=require('node:crypto').randomBytes(24).toString('hex')
@@ -18,12 +18,36 @@ function update(x=status()){for(const s of mobile)send(s,x)}
 function run(frame,action='read',value=0){
  return frame.executeJavaScript('('+control.toString()+')('+JSON.stringify(action)+','+JSON.stringify(value)+')',action!=='read')
 }
+let startup=null
+function arm(){startup={until:Date.now()+45000,stage:0}}
+async function advanceOnce(frames,stamp){
+ const job=startup,c=web.webContents
+ if(!job||!allowed(c.getURL()))return false
+ if(Date.now()>job.until){startup=null;return false}
+ const root=c.mainFrame
+ for(const frame of [root,...frames.filter(f=>f.parent===root)]){
+  if(job!==startup||stamp!==nav)return true
+  if(frame!==root&&job.stage>=3)break
+  let result
+  try{result=await frame.executeJavaScript('('+advance.toString()+')('+job.stage+','+(frame===root)+')',true)}catch{continue}
+  if(job!==startup||stamp!==nav)return true
+  if(result==='playing'){startup=null;return false}
+  if(result==='wait')return true
+  if([1,2,3].includes(result)){
+   job.stage=result
+   if(result===3)startup=null
+   return true
+  }
+ }
+ return false
+}
 async function scan(){
  if(busy||!web||web.isDestroyed()||mode==='idle')return
  busy=true
  const stamp=nav
  try{
   const frames=web.webContents.mainFrame.framesInSubtree.slice(0,30)
+  if(await advanceOnce(frames,stamp))return
   const found=await Promise.all(frames.map(async frame=>{
    try{const v=await run(frame);if(v)return {frame,v}}catch{}
   }))
@@ -33,7 +57,7 @@ async function scan(){
   const {frame,v}=best
   target=frame
   if(!expanded&&qualifies(v)&&prior?.frame===frame&&v.time>prior.v.time+.08){
-   expanded=true;showTV();run(frame,'full').catch(()=>{})
+   startup=null;expanded=true;showTV();run(frame,'full').catch(()=>{})
   }
   prior=best
   if(mode==='tv')update({...status(),time:v.time,duration:v.duration,paused:v.paused})
@@ -44,7 +68,7 @@ function showTV(){
  mode='tv';web.show();web.setFullScreen(true);web.focus();win.hide();update()
 }
 function clear(){
- generation++;nav++;target=prior=null;expanded=false;error='';title='';mode='idle'
+ startup=null;generation++;nav++;target=prior=null;expanded=false;error='';title='';mode='idle'
  win.show();web.hide();web.setFullScreen(false);web.webContents.stop()
 }
 function stop(){
@@ -63,11 +87,12 @@ async function launch(m){
  const c=web.webContents
  try{
   await c.loadURL(url)
-  if(stamp!==generation||!m.ep)return
+  if(stamp!==generation)return
+  if(!m.ep){arm();return}
   const [n,season]=m.ep.split('-').map(Number)
   for(let i=0;i<32&&generation===stamp;i++){
    if(expanded||c.getURL().split(/[?#]/)[0].replace(/\/$/,'')!==url)return
-   if(await c.executeJavaScript('('+episode.toString()+')('+n+','+season+')',true)==='ok')return
+   if(await c.executeJavaScript('('+episode.toString()+')('+n+','+season+')',true)==='ok'){if(stamp===generation)arm();return}
    await new Promise(r=>setTimeout(r,300))
   }
   if(stamp===generation){error='Sélectionne la saison '+season+' et l’épisode '+n+' sur le PC avec le pavé tactile.';update()}
@@ -78,7 +103,7 @@ function pointer(m){
  if(!p||mode!=='tv')return
  const mouse=(type,data={})=>web.webContents.sendInputEvent({type,...p,...data})
  web.focus();mouse('mouseMove')
- if(m.click){mouse('mouseDown',{button:'left',clickCount:1});mouse('mouseUp',{button:'left',clickCount:1})}
+ if(m.click){startup=null;mouse('mouseDown',{button:'left',clickCount:1});mouse('mouseUp',{button:'left',clickCount:1})}
  if(m.scroll)mouse('mouseWheel',{deltaX:0,deltaY:m.scroll>0?360:-360})
 }
 async function command(s,m){
@@ -93,8 +118,9 @@ async function command(s,m){
   case 'stop':return stop()
   case 'tv':return showTV()
   case 'pointer':return pointer(m)
-  case 'reload':if(mode!=='idle'){expanded=false;c.reload()}break
+  case 'reload':if(mode!=='idle'){expanded=false;arm();c.reload()}break
   case 'position':case 'full':case 'toggle':case 'seek':case 'volume':
+   if(m.cmd==='toggle')startup=null
    if(!target)return send(s,{...status(),error:'Utilise le pavé tactile pour cliquer sur le lecteur du PC.'})
    if(m.cmd==='volume'&&!(Number.isFinite(m.value)&&m.value>=0&&m.value<=1))return
    if(m.cmd==='position'&&(!Number.isFinite(m.value)||m.value<0))return
