@@ -1,0 +1,12 @@
+{
+  "name": "movix-salon-relay",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node test.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

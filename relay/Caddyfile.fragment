@@ -1,0 +1,7 @@
+# Dans le bloc HTTPS existant du port 8081, avant le handle par défaut
+redir /salon /salon/ 308
+handle_path /salon/* {
+    reverse_proxy 127.0.0.1:8795 {
+        header_up X-Salon-Peer {remote_host}
+    }
+}

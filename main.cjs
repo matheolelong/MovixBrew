@@ -123,6 +123,37 @@ function serve(pc){
  })
  return server
 }
+function relay(lan,online,key){
+ const WS=require('ws')
+ const s=new WS('wss://matheolelong.ddns.net:8081/salon/pc',{handshakeTimeout:8000,maxPayload:8192})
+ const clients=new Map()
+ function display(next){invite=next;send(player,{cmd:'pair',...invite})}
+ let timer
+ function alive(){clearTimeout(timer);timer=setTimeout(()=>s.terminate(),55000)}
+ s.on('open',()=>{alive();send(s,{token:key})})
+ s.on('ping',alive)
+ s.on('error',()=>{})
+ s.on('close',()=>{
+  clearTimeout(timer)
+  for(const client of clients.values())mobile.delete(client)
+  display(lan);setTimeout(()=>relay(lan,online,key),5000)
+ })
+ s.on('message',raw=>{
+  try{
+   const m=JSON.parse(raw)
+   if(m.registered){display(online);return}
+   if(m.join){
+    const client={readyState:1,send:raw=>send(s,{id:m.join,data:JSON.parse(raw)})}
+    clients.set(m.join,client);mobile.add(client);send(client,state)
+   }else if(m.leave){
+    mobile.delete(clients.get(m.leave));clients.delete(m.leave)
+   }else if(clients.has(m.id)&&m.data){
+    const client=clients.get(m.id)
+    command(client,m.data).catch(()=>send(client,{error:'Commande impossible'}))
+   }
+  }catch{}
+ })
+}
 async function start(){
  const ip=Object.values(os.networkInterfaces()).flat().find(x=>x.family==='IPv4'&&x.address.startsWith('192.168.5.'))?.address
  if(!ip)throw Error('Connecte le PC au réseau 192.168.5.x puis relance Movix.')
@@ -130,7 +161,11 @@ async function start(){
  const listen=(s,p,ip)=>new Promise((resolve,reject)=>s.once('error',reject).listen(p,ip,()=>resolve(s.address().port)))
  local='127.0.0.1:'+await listen(serve(true),0,'127.0.0.1')
  await listen(serve(false),8795,ip)
- invite={qr:await qr.toDataURL('http://'+host+'/#'+token,{width:440}),host}
+ const key=require('node:crypto').randomBytes(24).toString('hex')
+ const url='https://matheolelong.ddns.net:8081/salon/'
+ const lan={qr:await qr.toDataURL('http://'+host+'/#'+token,{width:440}),host:'Wi-Fi local • '+host}
+ const online={qr:await qr.toDataURL(url+'#'+key,{width:440}),host:'En ligne • 4G / 5G ou Wi-Fi'}
+ invite=lan;relay(lan,online,key)
  bounds=(screen.getAllDisplays().find(d=>d.id!==screen.getPrimaryDisplay().id)||screen.getPrimaryDisplay()).bounds
  win=new BrowserWindow({...bounds,fullscreen:true,autoHideMenuBar:true,backgroundColor:'#090a0d',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,autoplayPolicy:'no-user-gesture-required'}})
  win.on('closed',()=>app.quit())

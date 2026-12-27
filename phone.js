@@ -1,8 +1,9 @@
 const $=s=>document.querySelector(s),box=$('dialog'),main=$('main'),dock=$('#dock')
-const token=location.hash.slice(1)||localStorage.pair
-if(location.hash){localStorage.pair=token;history.replaceState(null,'',location.pathname)}
+const online=location.protocol==='https:'
+const token=location.hash.slice(1)||sessionStorage.salonKey
+if(location.hash){sessionStorage.salonKey=token;history.replaceState(null,'',location.pathname)}
 let ws,state={},page=0,seq=0,pending={},view='',ready=false,signature='',gen=0
-const send=(cmd,args={})=>{if(ws.readyState===1)ws.send(JSON.stringify({cmd,...args}))}
+const send=(cmd,args={})=>{if(ws?.readyState===1)ws.send(JSON.stringify({cmd,...args}))}
 function el(p,tag,text='',click){
  const e=document.createElement(tag);e.textContent=text;if(click)e.onclick=click;p.append(e);return e
 }
@@ -14,7 +15,8 @@ function api(path,id){
  })
 }
 function connect(){
- const conn=ws=new WebSocket('ws://'+location.host)
+ if(!token){$('#status').textContent='Scanne le QR code du PC';return}
+ const conn=ws=new WebSocket(online?'wss://'+location.host+'/salon/socket':'ws://'+location.host)
  ws.onopen=()=>conn.send(JSON.stringify({token}))
  ws.onclose=e=>{
   if(conn!==ws)return
@@ -36,7 +38,7 @@ function image(p,path,size){
  const i=el(p,'img');i.loading='lazy';i.alt='';i.src='https://image.tmdb.org/t/p/'+size+path;i.onerror=()=>i.remove()
  return i
 }
-const fav=()=>JSON.parse(localStorage.favorites||'[]')
+const fav=()=>JSON.parse(localStorage.movixSalonFavorites||'[]')
 async function browse(n,q){
  const turn=++gen;page=n;main.textContent='';el(main,'section','Chargement…')
  Array.from($('nav').children).forEach((b,i)=>b.className=i===n?'on':'')
@@ -150,6 +152,6 @@ dock.onclick=()=>{sheet('remote');remote()}
 ;['Accueil','Films','Séries','Anime','Ma liste'].forEach((n,i)=>btn($('nav'),n,()=>browse(i)))
 $('form').onsubmit=e=>{e.preventDefault();const q=$('input').value.trim();browse(q?-1:0,q)}
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){ready=false;ws.close();connect()}
+ if(!document.hidden){ready=false;ws?.close();connect()}
 })
 connect()
