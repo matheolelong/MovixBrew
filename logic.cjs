@@ -40,9 +40,19 @@ function route(id,ep=''){
  if(/^tv\/\d{1,10}$/.test(id)&&/^\d{1,5}-\d{1,4}$/.test(ep))return home+id
 }
 function episode(n,season){
- const text=b=>(b.innerText||'').trim()
- const visible=b=>b.getClientRects().length&&!b.disabled
+ const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f\u200b-\u200f]/g,'').replace(/\s+/g,' ').trim()
+ const text=b=>normalize(b.innerText||b.textContent)
+ const visible=b=>b.getClientRects().length&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'
  const labels=Array.from(document.querySelectorAll('button,[role="button"],[role="tab"],a')).filter(visible)
+ // Prefer an explicit season/episode pair over numbered cards and season tabs.
+ const pair=/^(?:(?:commencer|reprendre|continuer|regarder|lire|lecture|lancer)\s*(?:[:\-–]\s*)?)?s(?:aison)?\s*(\d+)\s*[-–·:\/]?\s*e(?:pisode|p)?\.?\s*(\d+)(?!\d)(?:$|\s|[-–:])/i
+ for(const b of labels){
+  const values=[text(b),normalize(b.getAttribute('aria-label')),normalize(b.getAttribute('title'))]
+  const match=values.map(value=>pair.exec(value)).find(Boolean)
+  if(match&&Number(match[1])===season&&Number(match[2])===n){
+   b.click();return 'ok'
+  }
+ }
  const pick=new RegExp('^Saison\\s+'+season+'$','i')
  const select=Array.from(document.querySelectorAll('select')).find(s=>Array.from(s.options).some(o=>pick.test(o.text.trim())))
  if(select){
@@ -53,7 +63,10 @@ function episode(n,season){
   if(tab&&!tab.dataset.salonChosen){tab.dataset.salonChosen='1';tab.click();return 'wait'}
   if(!tab&&season!==1)return 'wait'
  }
- const matches=labels.filter(b=>new RegExp('^(?:Épisode\\s+)?'+n+'(?:\\.\\s|$)','i').test(text(b)))
+ const matches=labels.filter(b=>{
+  const match=/^(?:episode\s+(\d+)(?=$|\s|[.:\-–])|(\d+)\.\s+)/i.exec(text(b))
+  return match&&Number(match[1]||match[2])===n
+ })
  if(matches.length!==1)return 'wait'
  matches[0].click();return 'ok'
 }

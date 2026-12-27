@@ -56,6 +56,7 @@ async function launch(m){
  clear()
  const stamp=generation
  title=String(m.title||'Movix').slice(0,160)
+ if(m.ep){const [ep,season]=m.ep.split('-');title+=' · S'+season+' É'+ep}
  mode='loading';update()
  web.setBounds(bounds)
  setTimeout(()=>{if(stamp===generation)showTV()},4500)
@@ -64,10 +65,10 @@ async function launch(m){
   await c.loadURL(url)
   if(stamp!==generation||!m.ep)return
   const [n,season]=m.ep.split('-').map(Number)
-  for(let i=0;i<12&&generation===stamp;i++){
-   if(!c.getURL().startsWith(url))return
+  for(let i=0;i<32&&generation===stamp;i++){
+   if(expanded||c.getURL().split(/[?#]/)[0].replace(/\/$/,'')!==url)return
    if(await c.executeJavaScript('('+episode.toString()+')('+n+','+season+')',true)==='ok')return
-   await new Promise(r=>setTimeout(r,500))
+   await new Promise(r=>setTimeout(r,300))
   }
   if(stamp===generation){error='Sélectionne la saison '+season+' et l’épisode '+n+' sur le PC avec le pavé tactile.';update()}
  }catch(e){if(stamp===generation&&e.code!=='ERR_ABORTED'){error='Ouverture impossible. Essaie Recharger.';update()}}
