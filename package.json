@@ -1,6 +1,6 @@
 {
   "name": "movix-salon",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "electron": "^42.0.0",
-    "hls.js": "^1.6.13",
     "ws": "^8.18.3",
     "qrcode": "^1.5.4"
   }

@@ -6,7 +6,7 @@ const files=new Map([['/',['phone.html','text/html']],['/phone.js',['phone.js','
 const server=http.createServer((req,res)=>{
  const entry=files.get(req.url)
  if(!entry||!['GET','HEAD'].includes(req.method)){res.writeHead(404);return res.end()}
- res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; connect-src 'self' wss://matheolelong.ddns.net:8081; img-src https://image.tmdb.org; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+ res.writeHead(200,{'Content-Type':entry[1]+'; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; connect-src 'self' wss://matheolelong.ddns.net:8081; img-src data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
  fs.createReadStream(path.join(__dirname,'..',entry[0])).on('error',()=>res.destroy()).pipe(res)
 })
 const pcs=new WebSocketServer({noServer:true,maxPayload:2000000})
